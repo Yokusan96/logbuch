@@ -142,13 +142,21 @@ th{color:var(--t2);font-weight:500;font-size:13px}td,th{text-align:right;padding
 #cv .btn{margin:0;width:min(100%,400px)}
 a.btn{color:inherit;text-decoration:none;display:grid;place-items:center}
 #cl .row{min-height:50px}
+.sels{display:flex;gap:8px;margin-bottom:16px}
+.sel{position:relative;flex:1 1 0;min-width:0}
+.sel select{width:100%;min-height:46px;border:0;border-radius:12px;background:var(--c2);padding:0 30px 0 14px;font-size:16px;font-weight:600;-webkit-appearance:none;appearance:none;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.sel:after{content:"";position:absolute;right:15px;top:17px;width:7px;height:7px;border:solid var(--t2);border-width:0 2px 2px 0;transform:rotate(45deg);pointer-events:none}
+.dots button{width:44px;height:44px;border-radius:11px;font-size:16px;font-weight:700;background:#1f8a3b}.dots button.l{background:#c5281f}
+button.ins{width:100%;text-align:left;align-items:center}button.ins>div{flex:1;min-width:0}
+.warn{color:var(--orange)}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.grid3 .num{min-height:56px;font-size:20px}
 </style>
 </head>
 <body>
 <main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="cv" role="dialog" aria-modal="true" aria-label="Karte"></div><div id="dlg" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
-const APP='1.3.1', KEY='cmdlog.v1', $=s=>document.querySelector(s);
+const APP='1.4', KEY='cmdlog.v1', $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -177,7 +185,7 @@ function clean(d){ // prüft und normalisiert Daten aus Speicher oder Backup
   const o=blank();
   o.decks=d.decks.map(k=>({id:id(k.id),name:str(k.name)||'Deck',commander:str(k.commander),link:cleanLink(k.link),issues:strs(k.issues),
     counters:arr(k.counters).map(c=>({id:id(c.id),name:str(c.name,60),mode:c.mode==='peak'?'peak':'sum',off:!!c.off})),
-    versions:arr(k.versions).map((v,i)=>({id:id(v.id),name:str(v.name,60)||'Version '+(i+1),date:/^\d{4}-\d\d-\d\d$/.test(v.date)?v.date:today(),note:str(v.note,500),cards:arr(v.cards).map(c=>({n:str(c.n,150),q:num(c.q,1,99)}))}))})).filter(k=>k.versions.length);
+    versions:arr(k.versions).map((v,i)=>({id:id(v.id),name:str(v.name,60)||'Version '+(i+1),date:/^\d{4}-\d\d-\d\d$/.test(v.date)?v.date:today(),note:str(v.note,500),bracket:nn(v.bracket,1,5),cards:arr(v.cards).map(c=>({n:str(c.n,150),q:num(c.q,1,99)}))}))})).filter(k=>k.versions.length);
   const has=new Map(o.decks.map(k=>[k.id,k]));
   const game=g=>{const k=has.get(g.deck);const cs={};for(const[c,x]of Object.entries(g.counters||{}))if(/^[\w-]{1,40}$/.test(c))cs[c]=num(x,0,9999);
     return{id:id(g.id),date:/^\d{4}-\d\d-\d\d$/.test(g.date)?g.date:today(),at:num(g.at,0,9e15),deck:k.id,ver:k.versions.some(v=>v.id===g.ver)?g.ver:k.versions.at(-1).id,
@@ -198,6 +206,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}
 const deck=id=>S.decks.find(d=>d.id===id), ver=(d,id)=>d.versions.find(v=>v.id===id), last=d=>d.versions.at(-1);
 const ctr=d=>d.counters.filter(c=>!c.off);
 function opp(id){for(const f of S.friends)for(const c of f.cmds)if(c.id===id)return{...c,who:f.name,fid:f.id};return null}
+const maxP=c=>Math.max(5,c.players); // alte Partien mit 6 oder mehr bleiben bearbeitbar
 const oppName=id=>{const o=opp(id);return o?o.name+(o.who?' ('+o.who+')':''):'Unbekannt'};
 const sorted=()=>[...S.games].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
 const newGame=(d,su)=>({id:uid(),date:today(),at:Date.now(),deck:d.id,ver:last(d).id,win:null,turn:null,cmdTurn:null,casts:0,fun:null,counters:Object.fromEntries(ctr(d).map(c=>[c.id,0])),players:su.players,opp:[...su.opp],best:null,hand:[],board:[],issues:[],note:''});
@@ -207,25 +216,29 @@ const newGame=(d,su)=>({id:uid(),date:today(),at:Date.now(),deck:d.id,ver:last(d
 const DBKEY='cmdlog.cards',DBAGE=30*864e5,SCRY='https://api.scryfall.com/';
 const fold=s=>String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’`]/g,"'").trim();
 let DB={at:0,l:[]},dbIdx=new Map(),dbBusy='',dbErr=false;
-function useDB(x){DB=x;dbIdx=new Map();for(const c of x.l){const k=fold(c[0]);dbIdx.set(k,c);const f=k.split(' // ')[0];if(!dbIdx.has(f))dbIdx.set(f,c)}}
+let nextAt=0; // höchstens zwei Anfragen pro Sekunde, so verlangt es Scryfall
+async function scry(path){const n=Date.now(),w=Math.max(0,nextAt-n);nextAt=n+w+550;if(w)await wait(w);return fetch(SCRY+path)}
+let gcSet=new Set();
+function useDB(x){DB=x;dbIdx=new Map();gcSet=new Set((x.gc||[]).flatMap(n=>[fold(n),fold(n).split(' // ')[0]]));for(const c of x.l){const k=fold(c[0]);dbIdx.set(k,c);const f=k.split(' // ')[0];if(!dbIdx.has(f))dbIdx.set(f,c)}}
 try{const x=JSON.parse(localStorage.getItem(DBKEY));if(Array.isArray(x?.l)&&x.l.every(c=>Array.isArray(c)&&typeof c[0]==='string'))useDB(x)}catch(e){}
 const wait=ms=>new Promise(f=>setTimeout(f,ms));
 async function loadCards(){
-  if(dbBusy||(DB.l.length&&Date.now()-DB.at<DBAGE))return;
+  if(dbBusy||(DB.l.length&&DB.v===2&&Date.now()-DB.at<DBAGE))return;
   dbBusy='…';dbErr=false;dbShow();
   try{
     let u=SCRY+'cards/search?order=name&unique=cards&q='+encodeURIComponent('is:commander legal:commander'),l=[],tries=0;
     while(u){
       if(!u.startsWith(SCRY))throw Error('Adresse');
-      const res=await fetch(u);
+      const res=await scry(u.slice(SCRY.length));
       if(res.status===429&&tries++<2){await wait(31e3);continue}
       if(!res.ok)throw Error(res.status);
       const j=await res.json();
-      for(const c of j.data){const a=c.image_uris?.art_crop?c:c.card_faces?.[0];l.push([c.name,/^[0-9a-f-]{36}$/.test(c.id)&&(a?.image_uris?.art_crop)?c.id:'',a?.artist||c.artist||''])}
+      for(const c of j.data){const a=c.image_uris?.art_crop?c:c.card_faces?.[0];l.push([c.name,/^[0-9a-f-]{36}$/.test(c.id)&&(a?.image_uris?.art_crop)?c.id:'',a?.artist||c.artist||'',(c.color_identity||[]).join('')])}
       dbBusy=`${l.length} von ${j.total_cards}`;dbShow();
-      u=j.has_more?j.next_page:'';if(u)await wait(600)}
+      u=j.has_more?j.next_page:''}
     if(!l.length)throw Error('leer');
-    useDB({at:Date.now(),l});try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
+    const g=await scry('cards/search?q='+encodeURIComponent('is:gamechanger'));if(!g.ok)throw Error(g.status);const gc=(await g.json()).data.map(c=>c.name);
+    useDB({v:2,at:Date.now(),l,gc});try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
     dbBusy='';
     if(/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)||$('#dlg').classList.contains('on')||topv()?.v==='cmdr')dbShow();else render();
   }catch(e){dbBusy='';dbErr=true;dbShow()}
@@ -309,7 +322,7 @@ function banner(){let h='';
   return h}
 function oppPick(sel,players){
   const fs=S.friends.map(f=>({f,c:f.cmds.filter(c=>!c.off||sel.includes(c.id))})).filter(x=>x.c.length);
-  return `<div class="lab">Spieler am Tisch, dich eingeschlossen</div><div class="grid5">${[2,3,4,5,6].map(n=>`<button class="num ${players===n?'on':''}" aria-pressed="${players===n}" data-a="players" data-n="${n}">${n}</button>`).join('')}</div>
+  return `<div class="lab">Spieler am Tisch, dich eingeschlossen</div><div class="grid3">${[...new Set([3,4,5,players])].sort().map(n=>`<button class="num ${players===n?'on':''}" aria-pressed="${players===n}" data-a="players" data-n="${n}">${n}</button>`).join('')}</div>
   <div class="lab">Gegen wen?</div>${fs.map(({f,c})=>`<p class="sub" style="margin:12px 4px 7px">${esc(f.name||'Ohne Namen')}</p><div class="chips">${c.map(x=>`<button class="chip wi ${sel.includes(x.id)?'on':''}" aria-pressed="${sel.includes(x.id)}" data-a="opp" data-id="${x.id}">${icon(x.name,'s')}<span>${esc(x.name)}</span></button>`).join('')}</div>`).join('')}
   <button class="txt" style="margin-top:8px" data-a="go" data-v="addCmd">+ Gegnerischen Commander eintragen</button>`}
 
@@ -346,15 +359,17 @@ deck(t){const d=deck(t.id);const n=x=>S.games.filter(y=>y.ver===x.id).length;
   return `${a?`<div class="chero"><img src="${a.src}" alt="${esc(d.commander)}" data-art></div>`:''}${head('Zurück',a?`<span class="tt" aria-hidden="true">${esc(d.name)}</span>`:'')}<div class="hsp"></div>${t.ren!=null?`<div class="ren"><input type="text" id="ren" data-i="ren" value="${esc(t.ren)}" maxlength="80" placeholder="${esc(d.commander)}" enterkeyhint="done" aria-label="Name des Decks"><button class="txt" data-a="renOk"><strong>Fertig</strong></button></div>`:`<h1>${esc(d.name)}<button class="pen" aria-label="Deck umbenennen" data-a="ren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg></button></h1>`}${a?`<p class="cred">Bild: ${esc(a.by)}, © Wizards of the Coast</p>`:''}
   ${d.link?`<a class="btn pri" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer" data-a="openLink" data-id="${d.id}">${/(^|\.)moxfield\.com$/i.test(new URL(d.link).hostname)?'Auf Moxfield öffnen':'Deckseite öffnen'}</a>`:''}<button class="btn ${d.link?'':'pri'}" data-a="go" data-v="paste" data-id="${d.id}">Geänderte Liste einfügen</button><button class="btn" data-a="go" data-v="link" data-id="${d.id}">${d.link?'Link ändern':'Moxfield-Link hinzufügen'}</button>
   <div class="lab">Kartenliste</div><div class="list"><button class="row chev ${t.open?'open':''}" aria-expanded="${!!t.open}" data-a="tglCards"><span class="g"><strong>${esc(last(d).name)} (aktuell)</strong><span class="sub">${pl(last(d).cards.reduce((s,c)=>s+c.q,0),'Karte','Karten')}</span></span></button></div>${t.open?cardGrid(d,last(d)):''}
-  <div class="lab">Versionen</div><div class="list">${[...d.versions].reverse().map(v=>`<button class="row chev" data-a="go" data-v="version" data-id="${v.id}" data-deck="${d.id}"><span class="g"><strong>${esc(v.name)}</strong><span class="sub">${fdate(v.date)}, ${pl(n(v),'Partie','Partien')}</span>${v.note?`<span class="sub">${esc(v.note)}</span>`:''}</span></button>`).join('')}</div>
+  <div class="lab">Versionen</div><div class="list">${[...d.versions].reverse().map(v=>`<button class="row chev" data-a="go" data-v="version" data-id="${v.id}" data-deck="${d.id}"><span class="g"><strong>${esc(v.name)}</strong><span class="sub">${fdate(v.date)}, ${pl(n(v),'Partie','Partien')}, ${brLine(v)}</span>${v.note?`<span class="sub">${esc(v.note)}</span>`:''}</span></button>`).join('')}</div>
   <div class="lab">Motor: Das zählst du mit</div><div class="list">${ctr(d).map(c=>`<button class="row chev" data-a="go" data-v="counter" data-deck="${d.id}" data-id="${c.id}"><span class="g"><strong>${esc(c.name)}</strong><span class="sub">${c.mode==='sum'?'Wird hochgezählt':'Höchster Wert der Partie'}</span></span></button>`).join('')}<button class="row" data-a="go" data-v="counter" data-deck="${d.id}"><span class="g" style="color:var(--blueText)">+ Zähler hinzufügen</span></button></div>
   <div class="lab">Eigene Fehler für dieses Deck</div><div class="chips">${d.issues.map((x,i)=>`<button class="chip" aria-label="${esc(x)} entfernen" data-a="delIssue" data-id="${d.id}" data-i="${i}">${esc(x)} ✕</button>`).join('')}</div><div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="iss" maxlength="60" placeholder="Neuer Fehler"><button class="txt" data-a="addIssue" data-id="${d.id}">Hinzufügen</button></div>
   <div style="height:26px"></div><button class="btn dng" data-a="delDeck" data-id="${d.id}">Deck löschen</button>`},
 link(t){const d=deck(t.id);t.name??=d.link;
   return `${head('Abbrechen')}<h1>Link zum Deck</h1><p class="sub">Öffne dein Deck in Moxfield, kopiere die Adresse und füge sie hier ein.</p><input type="text" inputmode="url" data-i="tname" value="${esc(t.name)}" maxlength="600" placeholder="https://moxfield.com/decks/…" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Link zum Deck"><div style="height:16px"></div><button class="btn pri" data-a="saveLink">Speichern</button>${d.link?`<button class="btn dng" data-a="delLink">Link entfernen</button>`:''}`},
 cmdr(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1">Commander</strong><button class="txt" data-a="back">Abbrechen</button><input type="search" data-i="cq" value="${esc(t.q||'')}" placeholder="Commander suchen" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Commander suchen"></div><div id="cl" style="margin-top:12px">${cmdList(t)}</div>`},
+tip(t){return `${head('Zurück')}<h1>${esc(t.h)}</h1><p class="sub">${esc(t.t)}</p><div class="card" style="margin-top:16px">${esc(t.text)}</div>
+  ${t.st==='load'?'<p class="sub">Kartenideen werden geladen …</p>':t.st==='err'?`<p class="sub">${esc(t.msg)}</p><button class="btn" data-a="tipRetry">Noch einmal versuchen</button>`:t.st==='ok'?`<div class="lab">${t.card?'Ähnliche Aufgabe, höchstens gleich teuer':'Kartenideen in deinen Farben'}</div><div class="list">${t.res.map(tipCard).join('')}</div><p class="sub" style="margin:0 4px">Beliebte Karten, die noch nicht in deiner aktuellen Liste sind. Game Changer sind ausgelassen. Ob sie zu deinem Plan passen, entscheidest du.</p>`:t.card?'<p class="sub">Zu dieser Karte habe ich keine passenden Alternativen gefunden.</p>':''}`},
 version(t){const d=deck(t.deck),i=d.versions.findIndex(v=>v.id===t.id),v=d.versions[i];const used=S.games.some(x=>x.ver===v.id)||S.live?.g.ver===v.id;
-  return `${head('Zurück')}<h1>${esc(v.name)}</h1><div class="lab">Name der Version</div><input type="text" data-i="vname" data-deck="${d.id}" data-id="${v.id}" value="${esc(v.name)}" maxlength="60"><div class="lab">Notiz</div><textarea data-i="vnote" data-deck="${d.id}" data-id="${v.id}" maxlength="500" style="min-height:76px" placeholder="z. B. mehr Ramp, weniger teure Karten">${esc(v.note)}</textarea>${i?`<h2>Geändert gegenüber ${esc(d.versions[i-1].name)}</h2>${diffHtml(diff(d.versions[i-1].cards,v.cards))}`:''}<h2>Karten (${v.cards.reduce((s,c)=>s+c.q,0)})</h2>${cardGrid(d,v)}${!used&&d.versions.length>1?`<button class="btn dng" data-a="delVer" data-deck="${d.id}" data-id="${v.id}">Version löschen</button>`:''}`},
+  return `${head('Zurück')}<h1>${esc(v.name)}</h1><div class="lab">Name der Version</div><input type="text" data-i="vname" data-deck="${d.id}" data-id="${v.id}" value="${esc(v.name)}" maxlength="60">${brView(d,v)}<div class="lab">Notiz</div><textarea data-i="vnote" data-deck="${d.id}" data-id="${v.id}" maxlength="500" style="min-height:76px" placeholder="z. B. mehr Ramp, weniger teure Karten">${esc(v.note)}</textarea>${i?`<h2>Geändert gegenüber ${esc(d.versions[i-1].name)}</h2>${diffHtml(diff(d.versions[i-1].cards,v.cards))}`:''}<h2>Karten (${v.cards.reduce((s,c)=>s+c.q,0)})</h2>${cardGrid(d,v)}${!used&&d.versions.length>1?`<button class="btn dng" data-a="delVer" data-deck="${d.id}" data-id="${v.id}">Version löschen</button>`:''}`},
 counter(t){const d=deck(t.deck),c=t.id&&d.counters.find(x=>x.id===t.id);t.name??=c?.name||'';t.mode??=c?.mode||'sum';
   return `${head('Abbrechen')}<h1>${c?'Zähler ändern':'Neuer Zähler'}</h1><div class="lab">Was zählst du?</div><input type="text" data-i="tname" value="${esc(t.name)}" maxlength="60" placeholder="z. B. Blinks"><div class="lab">Wie?</div><div class="two">${['sum','peak'].map(m=>`<button class="pick ${t.mode===m?'on':''}" aria-pressed="${t.mode===m}" data-a="cmode" data-m="${m}">${m==='sum'?'Hochzählen, z. B. jeder Blink':'Höchster Wert, z. B. meiste Tokens'}</button>`).join('')}</div><div style="height:22px"></div><button class="btn pri" data-a="saveCtr">Speichern</button>${c?`<button class="btn dng" data-a="delCtr">Zähler entfernen</button>`:''}`},
 addCmd(t){t.fid??=S.friends.find(f=>f.name)?.id||'new';
@@ -371,7 +386,7 @@ const cardGrid=(d,v)=>`<p class="sub" style="margin:0 4px 10px">Tippe auf eine K
 const listText=(d,v)=>{const l=x=>x.map(c=>c.q+' '+c.n).join('\n');return[l(v.cards.filter(c=>!isCmd(d,c.n))),l(v.cards.filter(c=>isCmd(d,c.n)))].filter(Boolean).join('\n\n')};
 
 /* ---------- Kartenbild ---------- */
-const CIKEY='cmdlog.cardimg';let CI={},cvN='',cvBack=false,cvErr='',lastReq=0;
+const CIKEY='cmdlog.cardimg';let CI={},cvN='',cvBack=false,cvErr='';
 try{const x=JSON.parse(localStorage.getItem(CIKEY));if(x&&typeof x==='object')CI=x}catch(e){}
 const cvImg=(id,side)=>`https://cards.scryfall.io/normal/${side}/${id[0]}/${id[1]}/${id}.jpg`;
 function cvShow(){const e=$('#cv');if(!cvN){e.classList.remove('on');e.innerHTML='';return}
@@ -380,8 +395,7 @@ function cvShow(){const e=$('#cv');if(!cvN){e.classList.remove('on');e.innerHTML
   e.classList.add('on')}
 async function showCard(n){cvN=n;cvBack=false;cvErr='';cvShow();const k=fold(n);if(CI[k])return;
   let m='';
-  try{const w=lastReq+550-Date.now();lastReq=Math.max(Date.now(),lastReq+550);if(w>0)await wait(w);if(cvN!==n)return;
-    const res=await fetch(SCRY+'cards/named?exact='+encodeURIComponent(n.replace(/\s+\/+\s+/g,' // ')));
+  try{const res=await scry('cards/named?exact='+encodeURIComponent(n.replace(/\s+\/+\s+/g,' // ')));
     if(res.status===404)m='Zu dieser Karte gibt es kein Bild. Vielleicht ist der Name anders geschrieben.';
     else if(!res.ok)m='Scryfall antwortet gerade nicht. Versuch es gleich noch einmal.';
     else{const j=await res.json();if(!/^[0-9a-f-]{36}$/.test(j.id))throw 0;CI[k]=[j.id,!j.image_uris&&j.card_faces?.[1]?.image_uris?1:0];try{localStorage.setItem(CIKEY,JSON.stringify(CI))}catch(e){}}
@@ -431,43 +445,110 @@ function formView(){const x=g(),d=deck(x.deck),ed=!!ui.edit;
   <div class="lab">Notiz</div><textarea data-i="note" maxlength="2000" placeholder="Kurz, was dir aufgefallen ist">${esc(x.note)}</textarea><div class="lab">Datum</div><input type="date" data-i="date" value="${x.date}" max="${today()}"><div style="height:30px"></div>
   <div class="bar"><button class="btn pri" style="margin-bottom:0" data-a="saveGame">Speichern</button></div>`}
 
+/* ---------- Bracket ---------- */
+// Regeln von Wizards, Stand 14.12.2026. Welche Karten Game Changer sind, kommt laufend von Scryfall.
+const BR=['','Exhibition','Battlecruiser','Clash','High-Power','Unlimited'];
+const FAST=new Set(['ancient tomb','chrome mox',"gaea's cradle",'gemstone caverns','grim monolith',"lion's eye diamond",'mana vault',"mishra's workshop",'mox amber','mox diamond','mox opal',"serra's sanctum"]);
+function brCheck(v){if(!gcSet.size)return null;const l=v.cards.map(c=>c.n).filter(n=>gcSet.has(fold(n).replace(/ \/ /,' // '))),f=l.filter(n=>FAST.has(fold(n)));
+  const min=l.length>6||f.length>3?5:f.length||l.length>3?4:l.length?3:1;return{l,f,min,bad:v.bracket!=null&&v.bracket<min}}
+const brLine=v=>v.bracket?`Bracket ${v.bracket}`+(brCheck(v)?.bad?' <span class="warn">passt nicht zur Liste</span>':''):'Bracket noch offen';
+function brView(d,v){const c=brCheck(v);
+  return `<div class="lab">Bracket${v.bracket?`: ${BR[v.bracket]}`:''}</div><div class="grid5">${[1,2,3,4,5].map(n=>`<button class="num ${v.bracket===n?'on':''}" aria-pressed="${v.bracket===n}" aria-label="Bracket ${n}, ${BR[n]}" data-a="bracket" data-deck="${d.id}" data-id="${v.id}" data-n="${n}">${n}</button>`).join('')}</div>
+  <p class="sub" style="margin:10px 4px 0">${!c?'Die Liste der Game Changer wird geladen, sobald du Internet hast.':(c.l.length?`${pl(c.l.length,'Game Changer','Game Changer')}: ${esc(c.l.join(', '))}. ${c.f.length?`${esc(c.f.join(', '))} ${c.f.length>1?'liefern':'liefert'} schnelles Mana. `:''}`:'Keine Game Changer. ')+(c.min>1?`<span class="${c.bad?'warn':''}">Damit ist es mindestens Bracket ${c.min}.</span> `:'')+'Combos, Extrazüge und dein Plan zählen auch, das prüft die App nicht.'}</p>`}
+
+/* ---------- Tipps mit Kartenideen ---------- */
+const Q={ramp:'otag:ramp -t:land mv<=3',fastramp:'otag:ramp -t:land mv<=2',draw:'otag:draw -otag:ramp -t:land mv<=4',land:'t:land (otag:utility-land or is:mdfc)',guard:'otag:protects-creature mv<=3',team:'(otag:protects-all or otag:regrowth) -t:land',calm:'(otag:pillowfort or otag:fog)',stop:'t:instant mv<=3 (otag:counterspell or otag:spot-removal)',blink:'otag:flicker',keep:'(otag:protects-permanent or otag:protects-artifact or otag:protects-enchantment or otag:regrowth) -t:land',trample:'otag:gives-trample'};
+const TIPS={
+  'Zu wenig Mana':['Mehr günstige Manaquellen helfen vor allem in den ersten Zügen. Prüfe auch, ob du genug Länder spielst. Viele Commander-Decks haben 36 bis 38.',Q.ramp],
+  'Zu viele Länder':['Länder, die noch etwas anderes können, sind auch spät im Spiel nützlich. Tausche ein paar Standardländer dagegen.',Q.land],
+  'Keine Karten mehr':['Plane mehr Karten ein, die dir Nachschub geben. Am besten solche, die mehrmals ziehen.',Q.draw],
+  'Boardwipe':['Halte ein paar Karten auf der Hand zurück, statt alles auszuspielen. Karten, die dein Board schützen oder Verlorenes zurückholen, helfen auch.',Q.team],
+  'Commander entfernt':['Spiel deinen Commander möglichst erst, wenn du ihn schützen kannst. Günstiger Schutz ist dafür am besten.',Q.guard],
+  'Zu langsam':['Ersetze ein paar teure Karten durch günstige. Mana in den ersten beiden Zügen macht viel aus.',Q.fastramp],
+  'Von allen angegriffen':['Zeig weniger früh, wie stark dein Board ist. Karten, die Angriffe auf dich erschweren, verschaffen dir Zeit.',Q.calm],
+  'Gegner-Combo':['Halte Mana für eine schnelle Antwort offen, sobald ein Gegner kurz vor dem Sieg steht.',Q.stop],
+  'Spielfehler':['Schreib in die Notiz, was genau passiert ist. So erkennst du, ob sich etwas wiederholt.',''],
+  'Kein Blink gefunden':['Mehr Blink-Karten machen es wahrscheinlicher, dass du früh eine ziehst.',Q.blink],
+  'Artefakte/Verzauberungen zerstört':['Karten, die deine Artefakte und Verzauberungen schützen oder zurückholen, halten den Motor am Laufen.',Q.keep]};
+const TKEY='cmdlog.tips';let TC={};try{const x=JSON.parse(localStorage.getItem(TKEY));if(x&&typeof x==='object')TC=x}catch(e){}
+const colors=d=>{const l=[d.commander,...d.commander.split(' + ')].map(n=>dbIdx.get(fold(n))).filter(c=>c&&c[3]!=null);return l.length?[...new Set(l.flatMap(c=>[...c[3]]))].sort().join('').toLowerCase()||'c':null};
+// Aufgabe einer Karte grob aus ihrem Text ablesen
+function role(c){const o=[c.oracle_text,...(c.card_faces||[]).map(f=>f.oracle_text)].filter(Boolean).join('\n').toLowerCase().replace(/\([^)]*\)/g,''),t=(c.type_line||'').toLowerCase();
+  if(/land/.test(t)&&!/creature|instant|sorcery/.test(t))return Q.land;
+  if(/(destroy|exile|return) (all|each)|damage to each creature/.test(o))return'otag:sweeper';
+  if(/counter target/.test(o))return'otag:counterspell';
+  if(/exile [^.]*\. ?(then )?return (it|that card|them|those)|exile [^.]*, then return/.test(o))return'otag:flicker';
+  if(/(destroy|exile) (up to \w+ )?(another )?target|damage to (any target|target)|enchanted (creature|permanent) [^.]*(loses all|can't)/.test(o))return'otag:spot-removal -t:land';
+  if(/add (\{|one mana|two mana|three mana|x mana|an amount)|search your library for [^.]*(land|forest|island|mountain|plains|swamp)/.test(o))return'otag:ramp -t:land';
+  if(/draws? /.test(o))return'otag:draw -otag:ramp -t:land';
+  if(/hexproof|indestructible|shroud/.test(o))return'otag:protects-creature';
+  if(/create [^.]*token/.test(o))return'o:create o:token -t:land';
+  if(/trample/.test(o))return Q.trample;
+  return''}
+async function loadTip(t){const d=deck(t.deck),mine=()=>topv()===t&&render();
+  t.st='load';t.msg='';mine();
+  try{
+    if(t.card&&t.q==null){const k='='+fold(t.card);if(!(k in TC)){const res=await scry('cards/named?exact='+encodeURIComponent(t.card));if(res.status!==404&&!res.ok)throw 0;const c=res.ok?await res.json():null,x=c&&role(c);TC[k]={at:Date.now(),n:c?.name||'',q:x?`${x} mv<=${Math.max(1,Math.floor(c.cmc)+(/\{X\}/.test(c.mana_cost||'')?4:0))}`:''}}t.q=TC[k].q;t.self=TC[k].n}
+    if(!t.q){t.st='none';return mine()}
+    const ci=colors(d);if(ci==null){t.st='err';t.msg=dbBusy?'Die Commander-Liste wird noch geladen. Versuch es gleich noch einmal.':'Zu deinem Commander fehlen die Farben. Dafür brauchst du einmal Internet.';if(!dbBusy)loadCards();return mine()}
+    const q=`${t.q} id<=${ci} legal:commander -is:gamechanger`;let h=TC[q];
+    if(!h||Date.now()-h.at>DBAGE){
+      try{const res=await scry('cards/search?order=edhrec&unique=cards&q='+encodeURIComponent(q));if(res.status!==404&&!res.ok)throw 0;
+        const j=res.ok?await res.json():{data:[]};
+        h=TC[q]={at:Date.now(),l:j.data.slice(0,60).map(c=>[c.name,c.id,!c.image_uris&&c.card_faces?.[1]?.image_uris?1:0,c.type_line?.split(' // ')[0]||'',Math.round(c.cmc)||0])};
+        const ks=Object.keys(TC).sort((a,b)=>TC[b].at-TC[a].at);for(const k of ks.slice(60))delete TC[k];
+        try{localStorage.setItem(TKEY,JSON.stringify(TC))}catch(e){}
+      }catch(e){if(!h)throw e}} // ohne Netz notfalls ältere Ideen zeigen
+    const own=new Set(last(d).cards.flatMap(c=>[fold(c.n),fold(c.n).split(' / ')[0].trim()]));
+    t.res=h.l.filter(c=>!own.has(fold(c[0]))&&!own.has(fold(c[0]).split(' // ')[0])&&c[0]!==t.self&&!isCmd(d,c[0])).slice(0,5);
+    for(const c of t.res)if(/^[0-9a-f-]{36}$/.test(c[1]))CI[fold(c[0])]??=[c[1],c[2]];
+    t.st=t.res.length?'ok':'none';
+  }catch(e){t.st='err';t.msg='Für Kartenideen brauchst du kurz Internet.'}
+  mine()}
+const tipCard=c=>`<button class="row chev" data-a="showCard" data-n="${esc(c[0])}"><span class="ic" aria-hidden="true">${esc(c[0][0])}${/^[0-9a-f-]{36}$/.test(c[1])?`<img src="https://cards.scryfall.io/art_crop/front/${c[1][0]}/${c[1][1]}/${c[1]}.jpg" alt="" data-art>`:''}</span><span class="g"><strong>${esc(c[0])}</strong><span class="sub">Manawert ${c[4]}, ${esc(c[3].split(' — ')[0])}</span></span></button>`;
+const issueTip=k=>TIPS[k]?{text:TIPS[k][0],q:TIPS[k][1]}:null;
+
 /* ---------- Statistik ---------- */
 const tally=(l)=>{const m=new Map();l.forEach(k=>m.set(k,(m.get(k)||0)+1));return[...m].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))};
 function summary(gs){const w=gs.filter(x=>x.win),l=gs.filter(x=>!x.win);return{n:gs.length,w,l,rate:gs.length?w.length/gs.length:null,exp:avg(gs.map(x=>1/x.players)),fun:avg(gs.map(x=>x.fun)),turn:avg(gs.map(x=>x.turn)),ct:avg(gs.filter(x=>x.cmdTurn).map(x=>x.cmdTurn)),casts:avg(gs.map(x=>x.casts))}}
+function oppTip(z){const l=tally(z.flatMap(x=>x.issues)),m=l.find(([k,n])=>n>=2&&TIPS[k]?.[1]);
+  return m?{text:`Was in diesen Partien am häufigsten schiefging: ${m[0]} (${m[1]} von ${z.length}). ${TIPS[m[0]][0]}`,q:TIPS[m[0]][1]}:{text:'Trag nach Niederlagen ein, was schiefging. Sobald sich etwas wiederholt, zeigt dir die App hier passende Karten.',q:''}}
 const cv=(gs,c)=>gs.filter(x=>c.id in x.counters).map(x=>x.counters[c.id]);
-function insights(d,gs,v){const s=summary(gs),o=[],add=(k,h,t,p)=>o.push({k,h,t,p});
+function insights(d,gs,v){const s=summary(gs),o=[],add=(k,h,t,p,tip)=>o.push({k,h,t,p,tip});
   if(s.n<3)return o;
   if(s.n>=5){const df=s.rate-s.exp;if(df>=.12)add('good','Gewinnt öfter als der Schnitt',`${s.w.length} von ${s.n} Partien gewonnen. Bei gleich starken Decks wären etwa ${pct(s.exp)} zu erwarten.`,9);else if(df<=-.12)add('bad','Gewinnt seltener als der Schnitt',`${s.w.length} von ${s.n} Partien gewonnen. Bei gleich starken Decks wären etwa ${pct(s.exp)} zu erwarten.`,9)}
-  if(s.l.length>=2)for(const[k,n]of tally(s.l.flatMap(x=>x.issues)).slice(0,2))if(n>=2&&n/s.l.length>=.4)add('bad',k,`In ${n} von ${s.l.length} Niederlagen dabei.`,8+n/s.l.length);
+  if(s.l.length>=2)for(const[k,n]of tally(s.l.flatMap(x=>x.issues)).slice(0,2))if(n>=2&&n/s.l.length>=.4)add('bad',k,`In ${n} von ${s.l.length} Niederlagen dabei.`,8+n/s.l.length,issueTip(k));
   if(s.w.length>=2&&s.l.length>=2){
     for(const c of ctr(d)){const a=avg(cv(s.w,c)),b=avg(cv(s.l,c));if(a==null||b==null)continue;
       if(a-b>=1&&a>=b*1.3)add('good',`${c.name}: Der Motor zählt`,`Bei Siegen im Schnitt ${n1(a)}, bei Niederlagen ${n1(b)}.`,7);
       else if(b-a>=1&&b>=a*1.3)add('info',`${c.name}: Mehr bringt hier keine Siege`,`Bei Niederlagen im Schnitt ${n1(b)}, bei Siegen ${n1(a)}. Der Engpass liegt wohl woanders.`,6)}
     const ct=z=>avg(z.filter(x=>x.cmdTurn).map(x=>x.cmdTurn)),a=ct(s.w),b=ct(s.l);if(a&&b&&b-a>=1)add('info','Früher Commander, mehr Siege',`Bei Siegen kam er im Schnitt in Zug ${n1(a)}, bei Niederlagen in Zug ${n1(b)}.`,6);
-    const ca=avg(s.w.map(x=>x.casts)),cb=avg(s.l.map(x=>x.casts));if(cb-ca>=.8)add('bad','Commander wird oft neu gewirkt',`Bei Niederlagen im Schnitt ${n1(cb)}-mal, bei Siegen ${n1(ca)}-mal. Mehr Schutz könnte helfen.`,5);
+    const ca=avg(s.w.map(x=>x.casts)),cb=avg(s.l.map(x=>x.casts));if(cb-ca>=.8)add('bad','Commander wird oft neu gewirkt',`Bei Niederlagen im Schnitt ${n1(cb)}-mal, bei Siegen ${n1(ca)}-mal. Mehr Schutz könnte helfen.`,5,issueTip('Commander entfernt'));
     const lo=gs.filter(x=>x.turn>=10),sh=gs.filter(x=>x.turn<10);if(lo.length>=3&&sh.length>=3){const r=z=>z.filter(x=>x.win).length/z.length,x=r(sh),y=r(lo);if(Math.abs(x-y)>=.3)add('info',x>y?'Stärker in kurzen Partien':'Stärker in langen Partien',`Bis Zug 9: ${pct(x)} Siege (${sh.length} Partien). Ab Zug 10: ${pct(y)} (${lo.length}).`,4)}}
   if(/^Bello, Bard/i.test(d.commander)){const[dr,at]=[d.counters.find(c=>/gezogen/i.test(c.name)&&!c.off),d.counters.find(c=>/angriff/i.test(c.name)&&!c.off)];
     if(dr&&at){const m=gs.filter(x=>x.counters[at.id]>=3&&(x.counters[dr.id]||0)<=1).length,f=gs.filter(x=>dr.id in x.counters&&x.counters[at.id]<=1&&x.counters[dr.id]<=1).length;
-      if(m>=2&&m/s.n>=.3)add('bad','Angriffe kommen nicht durch',`In ${m} von ${s.n} Partien griffen 3 oder mehr Elementare an, aber du hast höchstens 1 Karte gezogen. Mehr Trampelschaden könnte helfen.`,8);
-      if(f>=2&&f/s.n>=.3)add('bad','Motor springt nicht an',`In ${f} von ${s.n} Partien kaum Elementare und kaum Karten. Prüfe Mana und Schutz für Bello.`,8)}}
+      if(m>=2&&m/s.n>=.3)add('bad','Angriffe kommen nicht durch',`In ${m} von ${s.n} Partien griffen 3 oder mehr Elementare an, aber du hast höchstens 1 Karte gezogen. Mehr Trampelschaden könnte helfen.`,8,{text:'Mit Trampelschaden kommt auch dann etwas durch, wenn deine Gegner blocken. Jeder Treffer mit Bello bringt dir Karten.',q:Q.trample});
+      if(f>=2&&f/s.n>=.3)add('bad','Motor springt nicht an',`In ${f} von ${s.n} Partien kaum Elementare und kaum Karten. Prüfe Mana und Schutz für Bello.`,8,{text:'Bello braucht früh Mana und dazu teure Artefakte und Verzauberungen. Mehr günstige Manaquellen bringen beides schneller aufs Feld.',q:Q.ramp})}}
   const inDeck=new Set(last(d).cards.map(c=>c.n.toLowerCase()));
-  for(const[k,n]of tally(gs.flatMap(x=>[...new Set([...x.hand,...x.board])])).slice(0,2))if(n>=3&&inDeck.has(k.toLowerCase()))add('idea',`${k} überdenken`,`In ${n} von ${s.n} Partien eine tote Karte.`,6.5);
+  for(const[k,n]of tally(gs.flatMap(x=>[...new Set([...x.hand,...x.board])])).slice(0,2))if(n>=3&&inDeck.has(k.toLowerCase()))add('idea',`${k} überdenken`,`In ${n} von ${s.n} Partien eine tote Karte.`,6.5,{card:k,text:`Überleg, ob ${k} noch zu deinem Plan passt oder ob eine andere Karte dieselbe Aufgabe besser erfüllt.`});
   const b=tally(gs.filter(x=>x.best).map(x=>x.best.card))[0];if(b&&b[1]>=3)add('good',`${b[0]} trägt das Deck`,`${b[1]}-mal beste Karte.`,5);
-  for(const[k]of tally(gs.flatMap(x=>x.opp))){const z=gs.filter(x=>x.opp.includes(k));if(z.length>=3&&!z.some(x=>x.win)){add('bad',`Schwer gegen ${oppName(k)}`,`${z.length} Partien, noch kein Sieg.`,5.5);break}}
+  for(const[k]of tally(gs.flatMap(x=>x.opp))){const z=gs.filter(x=>x.opp.includes(k));if(z.length>=3&&!z.some(x=>x.win)){add('bad',`Schwer gegen ${oppName(k)}`,`${z.length} Partien, noch kein Sieg.`,5.5,oppTip(z));break}}
   return o.sort((a,b)=>b.p-a.p).slice(0,6)}
 function bars(l,max,segs){return l.map(r=>`<div class="br"><div class="t"><span>${esc(r.n)}</span><span>${esc(r.t)}</span></div><div class="tr" aria-hidden="true">${r.v.map((x,i)=>x>0?`<i style="width:${x/max*100}%;background:${segs[i]}"></i>`:'').join('')}</div></div>`).join('')}
+let insList=[];
 function statsView(){
   if(!S.decks.length||!S.games.length)return `<h1>Statistik</h1><div class="card sub">Nach der ersten eingetragenen Partie siehst du hier die Auswertung.</div>`;
   const st=ui.stat;if(!deck(st.deck)){st.deck=sorted()[0].deck;st.ver='all'}
   const d=deck(st.deck);if(st.ver!=='all'&&!ver(d,st.ver))st.ver='all';
   const all=sorted().filter(x=>x.deck===d.id),gs=st.ver==='all'?all:all.filter(x=>x.ver===st.ver),s=summary(gs),W='var(--win)',L='var(--loss)';
-  let h=`<h1>Statistik</h1><div class="chips hs">${S.decks.map(x=>chip(x.id===d.id,'sd',x.name,`data-id="${x.id}"`)).join('')}</div>${d.versions.length>1?`<div class="chips hs" style="margin-top:8px">${chip(st.ver==='all','sv','Alle Versionen','data-id="all"')}${[...d.versions].reverse().map(v=>chip(st.ver===v.id,'sv',v.name,`data-id="${v.id}"`)).join('')}</div>`:''}<div style="height:16px"></div>`;
+  const op1=(v,l,on)=>`<option value="${v}" ${on?'selected':''}>${esc(l)}</option>`;
+  let h=`<h1>Statistik</h1><div class="sels"><div class="sel"><select data-s="sd" aria-label="Deck">${S.decks.map(x=>op1(x.id,x.name,x.id===d.id)).join('')}</select></div><div class="sel"><select data-s="sv" aria-label="Version">${op1('all','Alle Versionen',st.ver==='all')}${[...d.versions].reverse().map(v=>op1(v.id,v.name,st.ver===v.id)).join('')}</select></div></div>`;
   if(!s.n)return h+`<div class="card sub">Noch keine Partie mit dieser Auswahl.</div>`;
   h+=`<div class="tiles"><div class="tile hero"><span class="sub">Siegquote</span><b>${pct(s.rate)}</b><div class="meter" aria-hidden="true"><i style="width:${s.rate*100}%"></i><u style="left:${s.exp*100}%"></u></div><span class="sub">${s.w.length} von ${pl(s.n,'Partie','Partien')} gewonnen. Strich: ${pct(s.exp)}, der Schnitt bei dieser Spielerzahl.</span></div>
   <div class="tile"><span class="sub">Spaß im Schnitt</span><b>${n1(s.fun)}</b></div><div class="tile"><span class="sub">Letzter Zug im Schnitt</span><b>${n1(s.turn)}</b></div><div class="tile"><span class="sub">Commander kommt in Zug</span><b>${n1(s.ct)}</b></div><div class="tile"><span class="sub">Commander gewirkt</span><b>${n1(s.casts)}×</b></div></div>`;
-  const ins=insights(d,gs);
+  const ins=insList=insights(d,gs);
   h+=`<h2>${s.n<10?'Erste Tendenz':'Stärken und Schwächen'}</h2>${s.n<10?`<p class="sub">Erst ${pl(s.n,'Partie','Partien')}. Verlässlicher wird es ab etwa 10.</p>`:''}`;
-  h+=ins.length?`<div class="list">${ins.map(i=>`<div class="ins"><em class="${i.k}" aria-hidden="true">${{good:'+',bad:'−',info:'i',idea:'?'}[i.k]}</em><div><strong>${esc(i.h)}</strong><span class="sub">${esc(i.t)}</span></div></div>`).join('')}</div>`:`<div class="card sub">Noch kein klares Muster.</div>`;
+  h+=ins.length?`<div class="list">${ins.map((i,n)=>`<${i.tip?`button data-a="tip" data-deck="${d.id}" data-i="${n}"`:'div'} class="ins ${i.tip?'chev':''}"><em class="${i.k}" aria-hidden="true">${{good:'+',bad:'−',info:'i',idea:'?'}[i.k]}</em><div><strong>${esc(i.h)}</strong><span class="sub" style="display:block">${esc(i.t)}</span></div></${i.tip?'button':'div'}>`).join('')}</div>`:`<div class="card sub">Noch kein klares Muster.</div>`;
   const cs=ctr(d).filter(c=>cv(gs,c).length);
   if(cs.length){h+=`<h2>Motor</h2><div class="card"><div class="key"><span><i style="background:${W}"></i>Siege (${s.w.length})</span><span><i style="background:${L}"></i>Niederlagen (${s.l.length})</span></div>`+cs.map(c=>{const a=avg(cv(s.w,c)),b=avg(cv(s.l,c)),m=Math.max(a||0,b||0,1);return `<div class="br" style="margin-bottom:20px"><div class="t"><strong>${esc(c.name)}</strong><span>Schnitt ${n1(avg(cv(gs,c)))}</span></div>${[[a,W,'Siege'],[b,L,'Niederlagen']].map(([x,col,n])=>`<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><div class="tr" style="flex:1"><i style="width:${(x||0)/m*100}%;background:${col}"></i></div><span style="width:44px;text-align:right" aria-label="${n}">${n1(x)}</span></div>`).join('')}</div>`}).join('')+`</div>`}
   const is=tally(gs.flatMap(x=>x.issues)).slice(0,8);
@@ -479,7 +560,7 @@ function statsView(){
   const op=tally(gs.flatMap(x=>x.opp));
   if(op.length)h+=`<h2>Gegen</h2><div class="card"><table><tr><th>Commander</th><th>Partien</th><th>Siege</th></tr>${op.map(([k,n])=>`<tr><td>${esc(oppName(k))}</td><td>${n}</td><td>${gs.filter(x=>x.win&&x.opp.includes(k)).length}</td></tr>`).join('')}</table></div>`;
   if(d.versions.length>1)h+=`<h2>Versionen im Vergleich</h2><div class="card"><table><tr><th>Version</th><th>Partien</th><th>Siege</th>${cs[0]?`<th>${esc(cs[0].name)}</th>`:''}<th>Spaß</th></tr>${[...d.versions].reverse().map(v=>{const z=all.filter(x=>x.ver===v.id),y=summary(z);return `<tr><td>${esc(v.name)}</td><td>${y.n}</td><td>${y.n?pct(y.rate):'–'}</td>${cs[0]?`<td>${n1(avg(cv(z,cs[0])))}</td>`:''}<td>${n1(y.fun)}</td></tr>`}).join('')}</table></div>`;
-  h+=`<h2>Letzte Partien</h2><div class="card"><div class="dots">${gs.slice(0,10).map(x=>`<span class="${x.win?'':'l'}">${x.win?'S':'N'}</span>`).join('')}</div><p class="sub" style="margin:10px 0 0">Neueste zuerst. S = Sieg, N = Niederlage.</p></div>`;
+  h+=`<h2>Letzte Partien</h2><div class="card"><div class="dots">${gs.slice(0,10).map(x=>`<button class="${x.win?'':'l'}" aria-label="${x.win?'Sieg':'Niederlage'} vom ${fdate(x.date)} öffnen" data-a="edit" data-id="${x.id}">${x.win?'S':'N'}</button>`).join('')}</div><p class="sub" style="margin:10px 0 0">Neueste zuerst. S = Sieg, N = Niederlage. Tippe auf eine Partie, um sie zu öffnen.</p></div>`;
   return h}
 
 /* ---------- Backup ---------- */
@@ -490,7 +571,7 @@ async function backup(){const f=new File([dump()],`commander-logbuch-${today()}.
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);
   dialog('Wurde die Datei gespeichert?','Schau kurz in der App „Dateien“ nach.',[['Ja, gespeichert','pri',done],['Nein','',()=>dialog('Backup als Text','Nutze unter „Mehr“ den Knopf „Backup als Text kopieren“ und füge den Text in eine Notiz ein.',[['OK','',null]])]])}
 function merge(a,b){const o=clone(a);
-  for(const d of b.decks){const x=o.decks.find(y=>y.id===d.id);if(!x)o.decks.push(d);else{if(!x.link)x.link=d.link;for(const v of d.versions){const y=x.versions.find(y=>y.id===v.id);if(!y)x.versions.push(v);else if(!y.note)y.note=v.note};x.versions.sort((p,q)=>p.date.localeCompare(q.date));for(const c of d.counters)if(!x.counters.some(y=>y.id===c.id))x.counters.push(c)}}
+  for(const d of b.decks){const x=o.decks.find(y=>y.id===d.id);if(!x)o.decks.push(d);else{if(!x.link)x.link=d.link;for(const v of d.versions){const y=x.versions.find(y=>y.id===v.id);if(!y)x.versions.push(v);else{y.note||=v.note;y.bracket??=v.bracket}};x.versions.sort((p,q)=>p.date.localeCompare(q.date));for(const c of d.counters)if(!x.counters.some(y=>y.id===c.id))x.counters.push(c)}}
   for(const f of b.friends){const x=o.friends.find(y=>y.id===f.id||(!y.name&&!f.name));if(!x)o.friends.push(f);else for(const c of f.cmds)if(!x.cmds.some(y=>y.id===c.id))x.cmds.push(c)}
   for(const q of b.games)if(!o.games.some(y=>y.id===q.id))o.games.push(q);
   return o}
@@ -513,8 +594,8 @@ const A={
   go(e){push({v:e.v,id:e.id,deck:e.deck,fid:e.fid})},
   sdeck(e){ui.setup.deck=e.id;render()},
   players(e){const c=ctx(),n=+e.n;if(c.opp.length>n-1)return toast(`Du hast schon ${c.opp.length} Gegner gewählt`);c.players=n;upd()},
-  opp(e){const c=ctx(),o=opp(e.id);if(c.opp.includes(e.id))tgl(c.opp,e.id);else{if(o.who)c.opp=c.opp.filter(i=>opp(i)?.fid!==o.fid);if(c.opp.length>=7)return;c.opp.push(e.id)}c.players=Math.max(c.players,c.opp.length+1);upd()},
-  same(){const l=sorted()[0];ui.setup.opp=l.opp.filter(i=>opp(i)&&!opp(i).off);ui.setup.players=l.players;render()},
+  opp(e){const c=ctx(),o=opp(e.id);if(c.opp.includes(e.id))tgl(c.opp,e.id);else{if(o.who)c.opp=c.opp.filter(i=>opp(i)?.fid!==o.fid);if(c.opp.length>=maxP(c)-1)return toast(`Höchstens ${maxP(c)-1} Gegner`),upd();c.opp.push(e.id)}c.players=Math.max(c.players,c.opp.length+1);upd()},
+  same(){const l=sorted()[0];ui.setup.opp=l.opp.filter(i=>opp(i)&&!opp(i).off).slice(0,4);ui.setup.players=Math.min(5,Math.max(3,l.players));render()},
   start(){begin('play',false)},direct(){begin('form',true)},
   turn(e){const x=g();x.turn=Math.max(1,Math.min(99,(x.turn||1)+ +e.d));upd()},
   casts(e){const x=g(),n=Math.max(0,Math.min(99,x.casts+ +e.d));if(!ui.edit&&S.live.stage==='play'){if(n>0&&!x.casts)x.cmdTurn=x.turn||1;if(!n)x.cmdTurn=null}else if(n>0&&x.cmdTurn===0)x.cmdTurn=null;else if(!n&&x.casts)x.cmdTurn=0;x.casts=n;upd()},
@@ -541,10 +622,12 @@ const A={
     toast('Partie gespeichert')},
   edit(e){ui.edit=clone(S.games.find(x=>x.id===e.id));push({v:'edit',id:e.id})},
   delGame(){dialog('Partie löschen?','Sie verschwindet auch aus der Statistik.',[['Löschen','dng',()=>{S.games=S.games.filter(x=>x.id!==ui.edit.id);ui.edit=null;mark();pop()}],['Abbrechen','',null]])},
+  tip(e){const i=insList[+e.i];push({v:'tip',deck:e.deck,h:i.h,t:i.t,...i.tip});loadTip(topv())},tipRetry(){loadTip(topv())},
+  bracket(e){const v=ver(deck(e.deck),e.id),n=+e.n;v.bracket=v.bracket===n?null:n;mark();render()},
   gf(e){ui.gf=e.id;render()},sd(e){ui.stat={deck:e.id,ver:'all'};render()},sv(e){ui.stat.ver=e.id;render()},
   parse(){const t=topv(),p=parse(t.txt||'');if(p.cards.length<2)return toast('Keine Deckliste erkannt');push({v:'preview',id:t.id,p,name:t.id?`Version ${deck(t.id).versions.length+1}`:p.cmd})},
-  saveDeck(){const t=topv();if(!t.p.cmd)return toast('Wähl zuerst den Commander');const pr=preset(t.p.cmd);const d={id:uid(),name:t.name.trim()||t.p.cmd,commander:t.p.cmd,link:'',...pr,versions:[{id:uid(),name:'Version 1',date:today(),note:'',cards:t.p.cards}]};S.decks.push(d);mark();ui.stack=[];ui.tab='decks';push({v:'deck',id:d.id});toast('Deck gespeichert')},
-  saveVer(){const t=topv(),d=deck(t.id);d.versions.push({id:uid(),name:t.name.trim()||`Version ${d.versions.length+1}`,date:today(),note:(t.note||'').trim(),cards:t.p.cards});mark();ui.stack.splice(-2);render();toast('Version gespeichert')},
+  saveDeck(){const t=topv();if(!t.p.cmd)return toast('Wähl zuerst den Commander');const pr=preset(t.p.cmd);const d={id:uid(),name:t.name.trim()||t.p.cmd,commander:t.p.cmd,link:'',...pr,versions:[{id:uid(),name:'Version 1',date:today(),note:'',bracket:null,cards:t.p.cards}]};S.decks.push(d);mark();ui.stack=[];ui.tab='decks';push({v:'deck',id:d.id});toast('Deck gespeichert')},
+  saveVer(){const t=topv(),d=deck(t.id);d.versions.push({id:uid(),name:t.name.trim()||`Version ${d.versions.length+1}`,date:today(),note:(t.note||'').trim(),bracket:last(d).bracket,cards:t.p.cards});mark();ui.stack.splice(-2);render();toast('Version gespeichert')},
   delDeck(e){if(S.live?.g.deck===e.id)return toast('Beende zuerst die laufende Partie');const n=S.games.filter(x=>x.deck===e.id).length;dialog('Deck löschen?',n?`Damit löschst du auch ${pl(n,'Partie','Partien')} dieses Decks.`:'Alle Versionen werden gelöscht.',[['Löschen','dng',()=>{S.decks=S.decks.filter(x=>x.id!==e.id);S.games=S.games.filter(x=>x.deck!==e.id);if(S.lastDeck===e.id)S.lastDeck=null;ui.setup=null;ui.gf='all';mark();pop()}],['Abbrechen','',null]])},
   delVer(e){dialog('Version löschen?','Mit dieser Version gibt es noch keine Partie.',[['Löschen','dng',()=>{const d=deck(e.deck);ui.stack.pop();d.versions=d.versions.filter(v=>v.id!==e.id);mark();render()}],['Abbrechen','',null]])},
   addIssue(e){const v=$('#iss').value.trim(),d=deck(e.id);if(!v)return;if(!d.issues.includes(v)&&!ISSUES.includes(v))d.issues.push(v);mark();render()},
@@ -558,7 +641,7 @@ const A={
     if(!f){f={id:uid(),name:t.fid==='none'?'':w,cmds:[]};S.friends.push(f)}
     let c=f.cmds.find(x=>x.name.toLowerCase()===n.toLowerCase());if(c)c.off=false;else{c={id:uid(),name:n,off:false};f.cmds.push(c)}
     const y=ui.stack.at(-2);const picking=(!y&&ui.tab==='play')||y?.v==='edit';mark();
-    if(picking&&ctx()&&!ctx().opp.includes(c.id)){const z=ctx();if(f.name)z.opp=z.opp.filter(i=>opp(i)?.fid!==f.id);if(z.opp.length<7)z.opp.push(c.id);z.players=Math.max(z.players,z.opp.length+1);save()}
+    if(picking&&ctx()&&!ctx().opp.includes(c.id)){const z=ctx();if(f.name)z.opp=z.opp.filter(i=>opp(i)?.fid!==f.id);if(z.opp.length<maxP(z)-1)z.opp.push(c.id);z.players=Math.max(z.players,z.opp.length+1);save()}
     pop();toast('Eingetragen')},
   delCmd(e){const f=S.friends.find(x=>x.id===e.f),c=f.cmds.find(x=>x.id===e.id);const used=S.games.some(x=>x.opp.includes(c.id))||S.live?.g.opp.includes(c.id);dialog(`${c.name} entfernen?`,used?'Alte Partien bleiben erhalten.':'Du kannst ihn jederzeit neu eintragen.',[['Entfernen','dng',()=>{if(used)c.off=true;else f.cmds=f.cmds.filter(x=>x!==c);if(ui.setup)ui.setup.opp=ui.setup.opp.filter(i=>i!==c.id);if(!f.cmds.length){S.friends=S.friends.filter(x=>x!==f);ui.stack.pop()}mark();render()}],['Abbrechen','',null]])},
   backup,
@@ -587,7 +670,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)
 document.addEventListener('keydown',e=>{if(e.target.id==='ren'&&e.key==='Enter'&&!e.isComposing)A.renOk()});
 document.addEventListener('visibilitychange',()=>askBack());addEventListener('focus',()=>askBack());addEventListener('pageshow',()=>askBack());
 document.addEventListener('input',e=>{const k=e.target.dataset?.i;if(k&&I[k])I[k](e.target.value,e.target.dataset)});
-document.addEventListener('change',e=>{if(['vnote','vname','fname'].includes(e.target.dataset?.i))S.dirty++,save()});
+document.addEventListener('change',e=>{const c=e.target.dataset?.s;if(c)return A[c]({id:e.target.value});
+  if(['vnote','vname','fname'].includes(e.target.dataset?.i))S.dirty++,save()});
 if(navigator.standalone||matchMedia('(display-mode:standalone)').matches){const h=document.documentElement;h.classList.add('app');h.style.setProperty('--sh',Math.max(screen.width,screen.height)+'px')}
 addEventListener('scroll',()=>{heroFade();const t=topv();if(t?.v==='cmdr'&&t.more&&scrollY+innerHeight>document.documentElement.scrollHeight-900){t.max+=100;$('#cl').innerHTML=cmdList(t)}},{passive:true});
 document.addEventListener('error',e=>{if(e.target.matches?.('img[data-card]')){cvErr='Das Bild konnte nicht geladen werden. Beim ersten Mal brauchst du dafür Internet.';cvShow()}
