@@ -152,17 +152,21 @@ button.ins{width:100%;text-align:left;align-items:center}button.ins>div{flex:1;m
 .warn{color:var(--orange)}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.grid3 .num{min-height:56px;font-size:20px}
 .cl{display:block;width:100%;text-align:left;min-height:44px}
-td .cl{display:inline-flex;align-items:center;min-height:32px;color:var(--blueText)}
+td .cl{width:auto;display:inline-flex;align-items:center;min-height:32px;color:var(--blueText)}
 .cl .t span:first-child{color:var(--blueText)}
 .drag body{overflow-x:clip}
 .drag #v{will-change:transform}
+.ic.duo{display:flex;gap:1px;background:#000}
+.ic.duo i{position:relative;flex:1;height:100%;overflow:hidden;display:grid;place-items:center;font-style:normal;background:var(--c3)}
+.ic.duo{font-size:13px}.ic.s.duo{width:40px;border-radius:15px;font-size:11px}
+.chero.duo{display:flex;gap:2px}.chero.duo img{flex:1;min-width:0;width:50%}
 </style>
 </head>
 <body>
 <main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="cv" role="dialog" aria-modal="true" aria-label="Karte"></div><div id="dlg" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
-const APP='1.5', KEY='cmdlog.v1', $=s=>document.querySelector(s);
+const APP='1.6', KEY='cmdlog.v1', $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -213,7 +217,7 @@ const deck=id=>S.decks.find(d=>d.id===id), ver=(d,id)=>d.versions.find(v=>v.id==
 const ctr=d=>d.counters.filter(c=>!c.off);
 function opp(id){for(const f of S.friends)for(const c of f.cmds)if(c.id===id)return{...c,who:f.name,fid:f.id};return null}
 const maxP=c=>Math.max(5,c.players); // alte Partien mit 6 oder mehr bleiben bearbeitbar
-const oppName=id=>{const o=opp(id);return o?o.name+(o.who?' ('+o.who+')':''):'Unbekannt'};
+const oppName=id=>{const o=opp(id);return o?short(o.name)+(o.who?' ('+o.who+')':''):'Unbekannt'};
 const sorted=()=>[...S.games].sort((a,b)=>b.date.localeCompare(a.date)||b.at-a.at);
 const newGame=(d,su)=>({id:uid(),date:today(),at:Date.now(),deck:d.id,ver:last(d).id,win:null,turn:null,cmdTurn:null,casts:0,fun:null,counters:Object.fromEntries(ctr(d).map(c=>[c.id,0])),players:su.players,opp:[...su.opp],best:null,hand:[],board:[],issues:[],note:''});
 
@@ -229,7 +233,7 @@ function useDB(x){DB=x;dbIdx=new Map();gcSet=new Set((x.gc||[]).flatMap(n=>[fold
 try{const x=JSON.parse(localStorage.getItem(DBKEY));if(Array.isArray(x?.l)&&x.l.every(c=>Array.isArray(c)&&typeof c[0]==='string'))useDB(x)}catch(e){}
 const wait=ms=>new Promise(f=>setTimeout(f,ms));
 async function loadCards(){
-  if(dbBusy||(DB.l.length&&DB.v===2&&Date.now()-DB.at<DBAGE))return;
+  if(dbBusy||(DB.l.length&&DB.v===3&&Date.now()-DB.at<DBAGE))return;
   dbBusy='…';dbErr=false;dbShow();
   try{
     let u=SCRY+'cards/search?order=name&unique=cards&q='+encodeURIComponent('is:commander legal:commander'),l=[],tries=0;
@@ -239,25 +243,63 @@ async function loadCards(){
       if(res.status===429&&tries++<2){await wait(31e3);continue}
       if(!res.ok)throw Error(res.status);
       const j=await res.json();
-      for(const c of j.data){const a=c.image_uris?.art_crop?c:c.card_faces?.[0];l.push([c.name,/^[0-9a-f-]{36}$/.test(c.id)&&(a?.image_uris?.art_crop)?c.id:'',a?.artist||c.artist||'',(c.color_identity||[]).join('')])}
+      for(const c of j.data){const a=c.image_uris?.art_crop?c:c.card_faces?.[0];l.push([c.name,/^[0-9a-f-]{36}$/.test(c.id)&&(a?.image_uris?.art_crop)?c.id:'',a?.artist||c.artist||'',(c.color_identity||[]).join(''),pairKeys(c),c.edhrec_rank||99999])}
       dbBusy=`${l.length} von ${j.total_cards}`;dbShow();
       u=j.has_more?j.next_page:''}
     if(!l.length)throw Error('leer');
     const g=await scry('cards/search?q='+encodeURIComponent('is:gamechanger'));if(!g.ok)throw Error(g.status);const gc=(await g.json()).data.map(c=>c.name);
-    useDB({v:2,at:Date.now(),l,gc});try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
+    useDB({v:3,at:Date.now(),l,gc});try{localStorage.setItem(DBKEY,JSON.stringify(DB))}catch(e){}
     dbBusy='';
     if(/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)||$('#dlg').classList.contains('on')||topv()?.v==='cmdr')dbShow();else render();
   }catch(e){dbBusy='';dbErr=true;dbShow()}
 }
 const dbShow=()=>{if(topv()?.v==='cmdr'&&$('#cl'))$('#cl').innerHTML=cmdList(topv())};
+/* ---------- Partner-Commander ---------- */
+// Liest aus dem Kartentext, mit wem ein Commander gespielt werden darf. Verschiedene Partnerarten lassen sich nicht mischen (Regel 702.124).
+function pairKeys(c){const k=[],t=[c.oracle_text,...(c.card_faces||[]).map(f=>f.oracle_text)].filter(Boolean).join('\n');
+  for(const l of t.split('\n')){let m;
+    if(m=l.match(/^Partner with (.+?)(?: \(|$)/i))k.push('w:'+fold(m[1]));
+    else if(/^Partner(?: \(|$)/i.test(l))k.push('p');
+    else if(m=l.match(/^(?:Partner[—–-])?(friends forever)(?: \(|$)/i)||l.match(/^Partner[—–-](.+?)(?: \(|$)/i))k.push('v:'+fold(m[1]));
+    else if(/^Choose a Background/i.test(l))k.push('b');
+    else if(/^Doctor's companion/i.test(l))k.push('d')}
+  if(/\bBackground\b/.test(c.type_line||''))k.push('B');
+  if(/— Time Lord Doctor$/.test(c.type_line||''))k.push('D');
+  return k.join('|')}
+const parts=n=>String(n||'').split(' + ');
+const short=n=>{const p=parts(n);return p.length>1?p.map(x=>x.split(',')[0]).join(' + '):String(n||'')}; // Frodo + Sam
+const samePair=(a,b)=>parts(a).map(fold).sort().join('+')===parts(b).map(fold).sort().join('+');
+const keysOf=c=>c?.[4]?c[4].split('|'):[];
+function canPair(a,b){if(a===b)return false;const x=keysOf(a),y=keysOf(b);
+  return x.some(k=>k==='p'||k.startsWith('v:')?y.includes(k):k.startsWith('w:')?k.slice(2)===fold(b[0]):k==='b'?y.includes('B'):k==='B'?y.includes('b'):k==='d'?y.includes('D'):k==='D'?y.includes('d'):false)}
+// Häufige Paare mit Deckzahlen laut EDHREC, Stand Dezember 2026. Ohne Eintrag zählt die allgemeine Beliebtheit.
+const PAIRS={"Tymna the Weaver":{"Kraum, Ludevic's Opus":13200,"Thrasios, Triton Hero":11800,"Tana, the Bloodsower":3400,"Dargo, the Shipwrecker":3370,"Malcolm, Keen-Eyed Navigator":2300,"Rograkh, Son of Rohgahh":1500,"Jeska, Thrice Reborn":1113,"Kodama of the East Tree":930,"Sakashima of a Thousand Faces":879},"Rograkh, Son of Rohgahh":{"Silas Renn, Seeker Adept":10174,"Thrasios, Triton Hero":9974,"Ardenn, Intrepid Archaeologist":8851,"Yoshimaru, Ever Faithful":2551,"Ishai, Ojutai Dragonspeaker":2240,"Tevesh Szat, Doom of Fools":1650,"Jeska, Thrice Reborn":630},"Kraum, Ludevic's Opus":{"Vial Smasher the Fierce":723,"Ishai, Ojutai Dragonspeaker":660,"Kodama of the East Tree":526,"Ardenn, Intrepid Archaeologist":526,"Tevesh Szat, Doom of Fools":417},"Thrasios, Triton Hero":{"Vial Smasher the Fierce":4554,"Yoshimaru, Ever Faithful":4508,"Tevesh Szat, Doom of Fools":2512,"Kodama of the East Tree":696},"Ardenn, Intrepid Archaeologist":{"Tana, the Bloodsower":930,"Kediss, Emberclaw Familiar":767,"Akiri, Line-Slinger":702,"Esior, Wardwing Familiar":573},"Kodama of the East Tree":{"Toggo, Goblin Weaponsmith":1623,"Sakashima of a Thousand Faces":1597,"Gilanra, Caller of Wirewood":1062},"Vial Smasher the Fierce":{"Malcolm, Keen-Eyed Navigator":3163,"Sakashima of a Thousand Faces":2528,"Kydele, Chosen of Kruphix":1175,"Ishai, Ojutai Dragonspeaker":990},"Malcolm, Keen-Eyed Navigator":{"Kediss, Emberclaw Familiar":5276,"Breeches, Brazen Plunderer":3963,"Francisco, Fowl Marauder":2687},"Sakashima of a Thousand Faces":{"Krark, the Thumbless":5712,"Yoshimaru, Ever Faithful":579},"Silas Renn, Seeker Adept":{"Akiri, Line-Slinger":1730,"Rebbec, Architect of Ascension":1280,"Krark, the Thumbless":912,"Armix, Filigree Thrasher":737},"Ishai, Ojutai Dragonspeaker":{"Reyhan, Last of the Abzan":2369,"Jeska, Thrice Reborn":1465,"Ikra Shidiqi, the Usurper":981},"Tevesh Szat, Doom of Fools":{"Tana, the Bloodsower":582,"Dargo, the Shipwrecker":498,"Jeska, Thrice Reborn":490},"Jeska, Thrice Reborn":{"Yoshimaru, Ever Faithful":940,"Dargo, the Shipwrecker":872},"The Tenth Doctor":{"Rose Tyler":5683,"Susan Foreman":1140,"Clara Oswald":1083,"Tegan Jovanka":137,"Amy Pond":108},"The Thirteenth Doctor":{"Yasmin Khan":1951,"Ryan Sinclair":611,"Clara Oswald":173},"The Twelfth Doctor":{"Clara Oswald":1022,"Susan Foreman":808,"Vislor Turlough":626,"Romana II":269},"The Eleventh Doctor":{"Amy Pond":983,"Clara Oswald":139,"Dan Lewis":36},"The Fourth Doctor":{"Sarah Jane Smith":1132,"Dan Lewis":59,"Graham O'Brien":54,"Ian Chesterton":53},"The Ninth Doctor":{"Clara Oswald":972,"Rose Tyler":143,"Susan Foreman":87,"Tegan Jovanka":50},"The Second Doctor":{"Vislor Turlough":705,"Leela, Sevateem Warrior":507,"Clara Oswald":154,"Donna Noble":145},"Karlach, Fury of Avernus":{"Raised by Giants":2012,"Flaming Fist":1408,"Sword Coast Sailor":1364,"Hardy Outlander":1233,"Cultist of the Absolute":577},"Wilson, Refined Grizzly":{"Raised by Giants":1674,"Noble Heritage":1411,"Flaming Fist":1321,"Cultist of the Absolute":888,"Agent of the Shadow Thieves":687},"Jaheira, Friend of the Forest":{"Inspiring Leader":813,"Street Urchin":640,"Clan Crafter":558,"Agent of the Iron Throne":506,"Guild Artisan":275},"Lae'zel, Vlaakith's Champion":{"Master Chef":2498,"Noble Heritage":428,"Agent of the Shadow Thieves":175,"Clan Crafter":161,"Inspiring Leader":128},"Shadowheart, Dark Justiciar":{"Master Chef":1700,"Haunted One":1135,"Cloakwood Hermit":569,"Acolyte of Bahamut":528,"Noble Heritage":467},"Abdel Adrian, Gorion's Ward":{"Candlekeep Sage":4440},"Burakos, Party Leader":{"Folk Hero":3651},"Baeloth Barrityl, Entertainer":{"Noble Heritage":3396},"Ganax, Astral Hunter":{"Acolyte of Bahamut":3150},"Bjorna, Nightfall Alchemist":{"Wernog, Rider's Chaplain":4022},"Leonardo, the Balance":{"Michelangelo, the Heart":11533,"Raphael, the Muscle":1923,"April O'Neil, Live on the Scene":1508,"Donatello, the Brains":1193,"Splinter, the Mentor":338}};
+const pairWeight=(a,b)=>keysOf(dbIdx.get(fold(a))).includes('w:'+fold(b))?1e9:Math.max(PAIRS[a]?.[b]||0,PAIRS[b]?.[a]||0);
+function partnersOf(name){const a=dbIdx.get(fold(name));if(!keysOf(a).length)return[];
+  return DB.l.filter(b=>canPair(a,b)).sort((x,y)=>pairWeight(a[0],y[0])-pairWeight(a[0],x[0])||(x[5]||99999)-(y[5]||99999))}
+// Auswahl des zweiten Commanders: own ist die eigene Deckliste, falls es ein eigenes Deck ist
+function partnerBox(cur,own){const[a,b]=parts(cur),all=a?partnersOf(a):[];if(!all.length&&!b)return'';
+  const mine=own?all.filter(c=>own.some(n=>[fold(c[0]),fold(c[0]).split(' // ')[0]].includes(fold(n)))):[];
+  let l=(mine.length?mine:all).slice(0,4).map(c=>c[0]);if(b&&!l.some(n=>fold(n)===fold(b)))l=[b,...l].slice(0,4);
+  const hint=mine.length?'Passt und ist in deiner Deckliste:':all.length===1?'Diese beiden gehören zusammen:':all.length>l.length?'Die wahrscheinlichsten Partner:':'Mögliche Partner:';
+  return `<div class="lab">Partner (freiwillig)</div><p class="sub" style="margin:0 4px 9px">${hint}</p><div class="chips">${l.map(n=>`<button class="chip wi ${fold(n)===fold(b||'')?'on':''}" aria-pressed="${fold(n)===fold(b||'')}" data-a="partner" data-of="${esc(a)}" data-n="${esc(n)}">${icon(n,'s')}<span>${esc(n)}</span></button>`).join('')}</div>${all.length>l.length?`<button class="txt" style="margin-top:6px" data-a="allPartners" data-of="${esc(a)}">Alle ${all.length} anzeigen</button>`:''}`}
+function setCmd(t,n){if(t.v==='addCmd'){t.name=n;return}
+  if(t.v==='preview'){const o=t.p.cmd;t.p.cmd=n;if(!t.name||t.name===short(o))t.name=short(n);return}
+  const d=deck(t.id),o=d.commander;d.commander=n;if(d.name===short(o)||d.name===o)d.name=short(n);mark()}
+
+const arts=name=>parts(name).map(art).filter(Boolean);
 function art(name){let c;for(const p of[name,...String(name||'').split(' + ')])if((c=dbIdx.get(fold(p))||dbIdx.get(fold(p).split(' // ')[0]))&&c[1])return{src:`https://cards.scryfall.io/art_crop/front/${c[1][0]}/${c[1][1]}/${c[1]}.jpg`,by:c[2]};return null}
-const icon=(name,x='')=>{const a=art(name);return `<span class="ic ${x}" aria-hidden="true">${esc((name||'?').trim()[0]||'?')}${a?`<img src="${a.src}" alt="" data-art>`:''}</span>`};
-function cmdList(t){const q=fold(t.q||''),raw=(t.q||'').trim();
-  let l=DB.l;if(q){const a=[],b=[],c=[];for(const x of l){const n=fold(x[0]);n.startsWith(q)?a.push(x):n.includes(' '+q)?b.push(x):n.includes(q)&&c.push(x)}l=[...a,...b,...c]}
+const icon=(name,x='')=>{const p=parts(name);if(p.length>1)return `<span class="ic duo ${x}" aria-hidden="true">${p.map(n=>{const a=art(n);return `<i>${esc(n.trim()[0]||'?')}${a?`<img src="${a.src}" alt="" data-art>`:''}</i>`}).join('')}</span>`;
+  const a=art(name);return `<span class="ic ${x}" aria-hidden="true">${esc((name||'?').trim()[0]||'?')}${a?`<img src="${a.src}" alt="" data-art>`:''}</span>`};
+function cmdList(t){if(t.pf)return partnerList(t);const q=fold(t.q||''),raw=(t.q||'').trim();
+  let l=DB.l.filter(c=>!keysOf(c).includes('B'));if(q){const a=[],b=[],c=[];for(const x of l){const n=fold(x[0]);n.startsWith(q)?a.push(x):n.includes(' '+q)?b.push(x):n.includes(q)&&c.push(x)}l=[...a,...b,...c]}
   const n=l.length;t.more=n>(t.max||=100);
   const info=dbBusy&&!DB.l.length?`<p class="sub">Die Liste wird geladen: ${esc(dbBusy)}</p>`:!DB.l.length?`<p class="sub">Die Commander-Liste konnte noch nicht geladen werden. Dafür brauchst du einmal Internet.</p><button class="btn" data-a="dbRetry">Noch einmal versuchen</button>`:`<p class="sub">${pl(n,'Commander','Commander')}</p>`;
   const own=raw&&!n?`<div class="list" ${n?'style="margin-top:12px"':''}><button class="row" data-a="cmdr" data-n="${esc(raw)}"><span class="g" style="color:var(--blueText)">„${esc(raw)}“ so übernehmen</span></button></div>`:'';
-  return info+(n?`<div class="list">${l.slice(0,t.max).map(c=>`<button class="row" data-a="cmdr" data-n="${esc(c[0])}"><span class="g">${esc(c[0])}</span></button>`).join('')}</div>`:'')+own}
+  return info+(n?`<div class="list">${l.slice(0,t.max).map(c=>`<button class="row" data-a="cmdr" data-n="${esc(c[0])}"><span class="g">${esc(c[0])}${keysOf(c).length?'<span class="sub">Partner möglich</span>':''}</span></button>`).join('')}</div>`:'')+own}
+function partnerList(t){const q=fold(t.q||''),all=partnersOf(t.pf),row=c=>`<button class="row" data-a="cmdr" data-n="${esc(c[0])}">${icon(c[0],'s')}<span class="g">${esc(c[0])}</span></button>`;t.more=false;
+  const l=all.filter(c=>fold(c[0]).includes(q)).sort((a,b)=>a[0].localeCompare(b[0]));
+  return (!q&&all.length>8?`<div class="lab" style="margin-top:4px">Am wahrscheinlichsten</div><div class="list">${all.slice(0,5).map(row).join('')}</div><div class="lab">Alle ${all.length}</div>`:'')+(l.length?`<div class="list">${l.map(row).join('')}</div>`:'<p class="sub">Kein passender Partner gefunden.</p>')}
 
 /* ---------- Deckliste lesen ---------- */
 function parse(txt){
@@ -281,7 +323,7 @@ function parse(txt){
     blocks.at(-1).push(cards.get(k).n);
   }
   const all=[...cards.values()].sort((a,b)=>a.n.localeCompare(b.n));
-  if(!cmds.length){const b=blocks.filter(x=>x.length);if(b.length>1)for(const x of [b.at(-1),b[0]])if(x.length===1){cmds=[x[0]];break}}
+  if(!cmds.length){const b=blocks.filter(x=>x.length);if(b.length>1)for(const x of [b.at(-1),b[0]])if(x.length===1){cmds=[x[0]];break}else if(x.length===2){const[a,b]=x.map(n=>dbIdx.get(fold(n)));if(a&&b&&canPair(a,b)){cmds=x;break}}}
   return{cards:all,cmd:cmds.slice(0,2).join(' + '),n:all.reduce((s,c)=>s+c.q,0),skipped};
 }
 function diff(a,b){const m=x=>new Map(x.map(c=>[c.n.toLowerCase(),c]));const A=m(a),B=m(b),add=[],rem=[];
@@ -329,7 +371,7 @@ function banner(){let h='';
 function oppPick(sel,players){
   const fs=S.friends.map(f=>({f,c:f.cmds.filter(c=>!c.off||sel.includes(c.id))})).filter(x=>x.c.length);
   return `<div class="lab">Spieler am Tisch, dich eingeschlossen</div><div class="grid3">${[...new Set([3,4,5,players])].sort().map(n=>`<button class="num ${players===n?'on':''}" aria-pressed="${players===n}" data-a="players" data-n="${n}">${n}</button>`).join('')}</div>
-  <div class="lab">Gegen wen?</div>${fs.map(({f,c})=>`<p class="sub" style="margin:12px 4px 7px">${esc(f.name||'Ohne Namen')}</p><div class="chips">${c.map(x=>`<button class="chip wi ${sel.includes(x.id)?'on':''}" aria-pressed="${sel.includes(x.id)}" data-a="opp" data-id="${x.id}">${icon(x.name,'s')}<span>${esc(x.name)}</span></button>`).join('')}</div>`).join('')}
+  <div class="lab">Gegen wen?</div>${fs.map(({f,c})=>`<p class="sub" style="margin:12px 4px 7px">${esc(f.name||'Ohne Namen')}</p><div class="chips">${c.map(x=>`<button class="chip wi ${sel.includes(x.id)?'on':''}" aria-pressed="${sel.includes(x.id)}" data-a="opp" data-id="${x.id}">${icon(x.name,'s')}<span>${esc(short(x.name))}</span></button>`).join('')}</div>`).join('')}
   <button class="txt" style="margin-top:8px" data-a="go" data-v="addCmd">+ Gegnerischen Commander eintragen</button>`}
 
 const V={
@@ -344,11 +386,11 @@ play(){
 games(){
   const l=sorted().filter(x=>ui.gf==='all'||x.deck===ui.gf);
   return `<h1>Partien</h1>${S.decks.length>1?`<div class="chips hs" style="margin-bottom:14px">${chip(ui.gf==='all','gf','Alle','data-id="all"')}${S.decks.map(d=>chip(ui.gf===d.id,'gf',d.name,`data-id="${d.id}"`)).join('')}</div>`:''}
-  ${l.length?`<div class="list">${l.map(x=>`<button class="row chev" data-a="edit" data-id="${x.id}"><span class="badge ${x.win?'':'l'}" aria-label="${x.win?'Sieg':'Niederlage'}">${x.win?'S':'N'}</span><span class="g"><strong>${esc(deck(x.deck).name)}</strong><span class="sub">${fdate(x.date)}, Zug ${x.turn}, Spaß ${x.fun}</span>${x.opp.length?`<span class="sub">gegen ${esc(x.opp.map(i=>opp(i)?.name||'Unbekannt').join(', '))}</span>`:''}</span></button>`).join('')}</div>`:`<div class="card sub">Hier stehen deine Partien, sobald du die erste eingetragen hast.</div>`}`},
+  ${l.length?`<div class="list">${l.map(x=>`<button class="row chev" data-a="edit" data-id="${x.id}"><span class="badge ${x.win?'':'l'}" aria-label="${x.win?'Sieg':'Niederlage'}">${x.win?'S':'N'}</span><span class="g"><strong>${esc(deck(x.deck).name)}</strong><span class="sub">${fdate(x.date)}, Zug ${x.turn}, Spaß ${x.fun}</span>${x.opp.length?`<span class="sub">gegen ${esc(x.opp.map(i=>short(opp(i)?.name)||'Unbekannt').join(', '))}</span>`:''}</span></button>`).join('')}</div>`:`<div class="card sub">Hier stehen deine Partien, sobald du die erste eingetragen hast.</div>`}`},
 stats:()=>statsView(),
 decks(){return `<h1>Decks</h1>${S.decks.length?`<div class="list">${S.decks.map(d=>{const n=S.games.filter(x=>x.deck===d.id).length;return `<button class="row chev" data-a="go" data-v="deck" data-id="${d.id}">${icon(d.commander)}<span class="g"><strong>${esc(d.name)}</strong><span class="sub">${esc(last(d).name)}, ${pl(n,'Partie','Partien')}</span></span></button>`}).join('')}</div>`:''}<button class="btn pri" data-a="go" data-v="paste">Neues Deck</button>`},
 more(){const lb=S.lastBackup?new Date(S.lastBackup).toLocaleDateString('de-DE'):'noch nie';
-  return `<h1>Mehr</h1><div class="lab">Gegner</div><div class="list">${S.friends.map(f=>`<button class="row chev" data-a="go" data-v="friend" data-id="${f.id}">${icon(f.cmds.find(c=>!c.off)?.name||f.name)}<span class="g"><strong>${esc(f.name||'Ohne Namen')}</strong><span class="sub">${esc(f.cmds.filter(c=>!c.off).map(c=>c.name).join(', ')||'Kein Commander')}</span></span></button>`).join('')}<button class="row" data-a="go" data-v="addCmd"><span class="g" style="color:var(--blueText)">+ Commander eintragen</span></button></div>
+  return `<h1>Mehr</h1><div class="lab">Gegner</div><div class="list">${S.friends.map(f=>`<button class="row chev" data-a="go" data-v="friend" data-id="${f.id}">${icon(f.cmds.find(c=>!c.off)?.name||f.name)}<span class="g"><strong>${esc(f.name||'Ohne Namen')}</strong><span class="sub">${esc(f.cmds.filter(c=>!c.off).map(c=>short(c.name)).join(', ')||'Kein Commander')}</span></span></button>`).join('')}<button class="row" data-a="go" data-v="addCmd"><span class="g" style="color:var(--blueText)">+ Commander eintragen</span></button></div>
   <div class="lab">Backup</div><div class="card"><p>Letztes Backup: <strong>${lb}</strong></p><p class="sub">${S.dirty?(S.dirty===1?'1 Änderung ist':S.dirty+' Änderungen sind')+' noch nicht gesichert.':'Alles ist gesichert.'} Leg die Datei am besten in iCloud Drive ab.</p></div>
   <button class="btn pri" data-a="backup">Backup sichern</button><button class="btn" data-a="import">Backup laden</button><button class="btn" data-a="copy">Backup als Text kopieren</button><button class="btn" data-a="go" data-v="pasteBackup">Backup-Text einfügen</button>
   <p class="sub" style="margin-top:22px">Version ${APP}. Deine Daten liegen nur auf diesem Gerät. Wenn du die App vom Startbildschirm löschst, sind sie weg. Mach vorher ein Backup.</p><p class="sub">Commander-Liste und Bilder kommen von Scryfall. Kartenbilder © Wizards of the Coast. Dies ist inoffizieller Fan-Inhalt und nicht von Wizards genehmigt oder unterstützt.</p>`},
@@ -359,19 +401,19 @@ preview(t){const d=t.id&&deck(t.id),p=t.p;
   const warn=(p.n!==100?`<div class="note">Die Liste hat <strong>${pl(p.n,'Karte','Karten')}</strong>, ein Commander-Deck hat 100. Du kannst sie trotzdem übernehmen.</div>`:'')+(p.skipped?`<p class="sub">${pl(p.skipped,'Eintrag','Einträge')} aus Sideboard, Maybeboard oder Tokens weggelassen.</p>`:'');
   if(d){const x=diff(last(d).cards,p.cards);const same=!x.add.length&&!x.rem.length;
     return `${head('Zurück')}<h1>${esc(d.name)}</h1>${warn}${same?`<div class="card">Die Liste ist dieselbe wie in ${esc(last(d).name)}.</div>`:`${diffHtml(x)}<div class="lab">Name der Version</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="60"><div class="lab">Notiz (freiwillig)</div><textarea data-i="pnote" maxlength="500" style="min-height:76px" placeholder="z. B. mehr Ramp, weniger teure Karten">${esc(t.note||'')}</textarea><div style="height:16px"></div><button class="btn pri" data-a="saveVer">Version speichern</button>`}`}
-  return `${head('Zurück')}<h1>Deck prüfen</h1>${warn}<div class="lab">Commander</div><button class="btn" data-a="pickCmd">${esc(p.cmd||'Commander auswählen')}</button><div class="lab">Name des Decks</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="80" placeholder="${esc(p.cmd||'Name')}"><p class="sub" style="margin:16px 4px">${p.n} Karten erkannt. Was du beim Spielen mitzählst, legst du danach im Deck fest.</p><button class="btn pri" data-a="saveDeck">Deck speichern</button>`},
+  return `${head('Zurück')}<h1>Deck prüfen</h1>${warn}<div class="lab">Commander</div><button class="btn" data-a="pickCmd">${esc(p.cmd||'Commander auswählen')}</button>${partnerBox(p.cmd,p.cards.map(c=>c.n))}<div class="lab">Name des Decks</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="80" placeholder="${esc(short(p.cmd)||'Name')}"><p class="sub" style="margin:16px 4px">${p.n} Karten erkannt. Was du beim Spielen mitzählst, legst du danach im Deck fest.</p><button class="btn pri" data-a="saveDeck">Deck speichern</button>`},
 deck(t){const d=deck(t.id);const n=x=>S.games.filter(y=>y.ver===x.id).length;
-  const a=art(d.commander);
-  return `${a?`<div class="chero"><img src="${a.src}" alt="${esc(d.commander)}" data-art></div>`:''}${head('Zurück',a?`<span class="tt" aria-hidden="true">${esc(d.name)}</span>`:'')}<div class="hsp"></div>${t.ren!=null?`<div class="ren"><input type="text" id="ren" data-i="ren" value="${esc(t.ren)}" maxlength="80" placeholder="${esc(d.commander)}" enterkeyhint="done" aria-label="Name des Decks"><button class="txt" data-a="renOk"><strong>Fertig</strong></button></div>`:`<h1>${esc(d.name)}<button class="pen" aria-label="Deck umbenennen" data-a="ren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg></button></h1>`}${a?`<p class="cred">Bild: ${esc(a.by)}, © Wizards of the Coast</p>`:''}
+  const a=arts(d.commander);
+  return `${a.length?`<div class="chero ${a.length>1?'duo':''}">${a.map((x,i)=>`<img src="${x.src}" alt="${esc(a.length>1?parts(d.commander)[i]:d.commander)}" data-art>`).join('')}</div>`:''}${head('Zurück',a.length?`<span class="tt" aria-hidden="true">${esc(d.name)}</span>`:'')}<div class="hsp"></div>${t.ren!=null?`<div class="ren"><input type="text" id="ren" data-i="ren" value="${esc(t.ren)}" maxlength="80" placeholder="${esc(short(d.commander))}" enterkeyhint="done" aria-label="Name des Decks"><button class="txt" data-a="renOk"><strong>Fertig</strong></button></div>`:`<h1>${esc(d.name)}<button class="pen" aria-label="Deck umbenennen" data-a="ren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg></button></h1>`}${a.length?`<p class="cred">${a.length>1?'Bilder':'Bild'}: ${esc(a.map(x=>x.by).join(', '))}, © Wizards of the Coast</p>`:''}
   ${d.link?`<a class="btn pri" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer" data-a="openLink" data-id="${d.id}">${/(^|\.)moxfield\.com$/i.test(new URL(d.link).hostname)?'Auf Moxfield öffnen':'Deckseite öffnen'}</a>`:''}<button class="btn ${d.link?'':'pri'}" data-a="go" data-v="paste" data-id="${d.id}">Geänderte Liste einfügen</button><button class="btn" data-a="go" data-v="link" data-id="${d.id}">${d.link?'Link ändern':'Moxfield-Link hinzufügen'}</button>
   <div class="lab">Kartenliste</div><div class="list"><button class="row chev ${t.open?'open':''}" aria-expanded="${!!t.open}" data-a="tglCards"><span class="g"><strong>${esc(last(d).name)} (aktuell)</strong><span class="sub">${pl(last(d).cards.reduce((s,c)=>s+c.q,0),'Karte','Karten')}</span></span></button></div>${t.open?cardGrid(d,last(d)):''}
   <div class="lab">Versionen</div><div class="list">${[...d.versions].reverse().map(v=>`<button class="row chev" data-a="go" data-v="version" data-id="${v.id}" data-deck="${d.id}"><span class="g"><strong>${esc(v.name)}</strong><span class="sub">${fdate(v.date)}, ${pl(n(v),'Partie','Partien')}, ${brLine(v)}</span>${v.note?`<span class="sub">${esc(v.note)}</span>`:''}</span></button>`).join('')}</div>
-  <div class="lab">Motor: Das zählst du mit</div><div class="list">${ctr(d).map(c=>`<button class="row chev" data-a="go" data-v="counter" data-deck="${d.id}" data-id="${c.id}"><span class="g"><strong>${esc(c.name)}</strong><span class="sub">${c.mode==='sum'?'Wird hochgezählt':'Höchster Wert der Partie'}</span></span></button>`).join('')}<button class="row" data-a="go" data-v="counter" data-deck="${d.id}"><span class="g" style="color:var(--blueText)">+ Zähler hinzufügen</span></button></div>
+  ${partnerBox(d.commander,last(d).cards.map(c=>c.n))}<div class="lab">Motor: Das zählst du mit</div><div class="list">${ctr(d).map(c=>`<button class="row chev" data-a="go" data-v="counter" data-deck="${d.id}" data-id="${c.id}"><span class="g"><strong>${esc(c.name)}</strong><span class="sub">${c.mode==='sum'?'Wird hochgezählt':'Höchster Wert der Partie'}</span></span></button>`).join('')}<button class="row" data-a="go" data-v="counter" data-deck="${d.id}"><span class="g" style="color:var(--blueText)">+ Zähler hinzufügen</span></button></div>
   <div class="lab">Eigene Fehler für dieses Deck</div><div class="chips">${d.issues.map((x,i)=>`<button class="chip" aria-label="${esc(x)} entfernen" data-a="delIssue" data-id="${d.id}" data-i="${i}">${esc(x)} ✕</button>`).join('')}</div><div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="iss" maxlength="60" placeholder="Neuer Fehler"><button class="txt" data-a="addIssue" data-id="${d.id}">Hinzufügen</button></div>
   <div style="height:26px"></div><button class="btn dng" data-a="delDeck" data-id="${d.id}">Deck löschen</button>`},
 link(t){const d=deck(t.id);t.name??=d.link;
   return `${head('Abbrechen')}<h1>Link zum Deck</h1><p class="sub">Öffne dein Deck in Moxfield, kopiere die Adresse und füge sie hier ein.</p><input type="text" inputmode="url" data-i="tname" value="${esc(t.name)}" maxlength="600" placeholder="https://moxfield.com/decks/…" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Link zum Deck"><div style="height:16px"></div><button class="btn pri" data-a="saveLink">Speichern</button>${d.link?`<button class="btn dng" data-a="delLink">Link entfernen</button>`:''}`},
-cmdr(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1">Commander</strong><button class="txt" data-a="back">Abbrechen</button><input type="search" data-i="cq" value="${esc(t.q||'')}" placeholder="Commander suchen" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Commander suchen"></div><div id="cl" style="margin-top:12px">${cmdList(t)}</div>`},
+cmdr(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1;min-width:0">${t.pf?`Partner für ${esc(t.pf.split(',')[0])}`:'Commander'}</strong><button class="txt" data-a="back">Abbrechen</button><input type="search" data-i="cq" value="${esc(t.q||'')}" placeholder="${t.pf?'Partner suchen':'Commander suchen'}" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Commander suchen"></div><div id="cl" style="margin-top:12px">${cmdList(t)}</div>`},
 tip(t){return `${head('Zurück')}<h1>${esc(t.h)}</h1><p class="sub">${esc(t.t)}</p><div class="card" style="margin-top:16px">${esc(t.text)}</div>${t.card?`<button class="btn" data-a="showCard" data-n="${esc(t.card)}">Karte ansehen</button>`:''}
   ${t.st==='load'?'<p class="sub">Kartenideen werden geladen …</p>':t.st==='err'?`<p class="sub">${esc(t.msg)}</p><button class="btn" data-a="tipRetry">Noch einmal versuchen</button>`:t.st==='ok'?`<div class="lab">${t.card?'Ähnliche Aufgabe, höchstens gleich teuer':'Kartenideen in deinen Farben'}</div><div class="list">${t.res.map(tipCard).join('')}</div><p class="sub" style="margin:0 4px">Beliebte Karten, die in der aktuellen Liste von ${esc(deck(t.deck).name)} noch fehlen. Game Changer sind ausgelassen. Ob sie zu deinem Plan passen, entscheidest du.</p>`:t.card?'<p class="sub">Zu dieser Karte habe ich keine passenden Alternativen gefunden.</p>':''}`},
 version(t){const d=deck(t.deck),i=d.versions.findIndex(v=>v.id===t.id),v=d.versions[i];const used=S.games.some(x=>x.ver===v.id)||S.live?.g.ver===v.id;
@@ -379,9 +421,9 @@ version(t){const d=deck(t.deck),i=d.versions.findIndex(v=>v.id===t.id),v=d.versi
 counter(t){const d=deck(t.deck),c=t.id&&d.counters.find(x=>x.id===t.id);t.name??=c?.name||'';t.mode??=c?.mode||'sum';
   return `${head('Abbrechen')}<h1>${c?'Zähler ändern':'Neuer Zähler'}</h1><div class="lab">Was zählst du?</div><input type="text" data-i="tname" value="${esc(t.name)}" maxlength="60" placeholder="z. B. Blinks"><div class="lab">Wie?</div><div class="two">${['sum','peak'].map(m=>`<button class="pick ${t.mode===m?'on':''}" aria-pressed="${t.mode===m}" data-a="cmode" data-m="${m}">${m==='sum'?'Hochzählen, z. B. jeder Blink':'Höchster Wert, z. B. meiste Tokens'}</button>`).join('')}</div><div style="height:22px"></div><button class="btn pri" data-a="saveCtr">Speichern</button>${c?`<button class="btn dng" data-a="delCtr">Zähler entfernen</button>`:''}`},
 addCmd(t){t.fid??=S.friends.find(f=>f.name)?.id||'new';
-  return `${head('Abbrechen')}<h1>Gegner eintragen</h1><div class="lab">Commander</div><div class="list"><button class="row chev" data-a="go" data-v="cmdr">${t.name?icon(t.name):''}<span class="g"${t.name?'':' style="color:var(--blueText)"'}>${esc(t.name||'Commander auswählen')}</span></button></div><div class="lab">Wer spielt ihn?</div><div class="chips">${S.friends.filter(f=>f.name).map(f=>chip(t.fid===f.id,'fid',f.name,`data-id="${f.id}"`)).join('')}${chip(t.fid==='new','fid','+ Neue Person','data-id="new"')}${chip(t.fid==='none','fid','Ohne Namen','data-id="none"')}</div>${t.fid==='new'?`<div style="height:12px"></div><input type="text" data-i="twho" value="${esc(t.who||'')}" maxlength="60" placeholder="Name der Person">`:''}<div style="height:22px"></div><button class="btn pri" data-a="saveCmd">Speichern</button>`},
+  return `${head('Abbrechen')}<h1>Gegner eintragen</h1><div class="lab">Commander</div><div class="list"><button class="row chev" data-a="go" data-v="cmdr">${t.name?icon(t.name):''}<span class="g"${t.name?'':' style="color:var(--blueText)"'}>${esc(t.name||'Commander auswählen')}</span></button></div>${partnerBox(t.name)}<div class="lab">Wer spielt ihn?</div><div class="chips">${S.friends.filter(f=>f.name).map(f=>chip(t.fid===f.id,'fid',f.name,`data-id="${f.id}"`)).join('')}${chip(t.fid==='new','fid','+ Neue Person','data-id="new"')}${chip(t.fid==='none','fid','Ohne Namen','data-id="none"')}</div>${t.fid==='new'?`<div style="height:12px"></div><input type="text" data-i="twho" value="${esc(t.who||'')}" maxlength="60" placeholder="Name der Person">`:''}<div style="height:22px"></div><button class="btn pri" data-a="saveCmd">Speichern</button>`},
 friend(t){const f=S.friends.find(x=>x.id===t.id);
-  return `${head('Zurück')}<h1>${esc(f.name||'Ohne Namen')}</h1><div class="lab">Name</div><input type="text" data-i="fname" data-id="${f.id}" value="${esc(f.name)}" maxlength="60"><div class="lab">Commander</div><div class="list">${f.cmds.filter(c=>!c.off).map(c=>`<div class="row">${icon(c.name)}<span class="g">${esc(c.name)}${art(c.name)?`<span class="sub" style="font-size:12px">Bild: ${esc(art(c.name).by)}</span>`:''}</span><button class="txt dng" data-a="delCmd" data-f="${f.id}" data-id="${c.id}">Entfernen</button></div>`).join('')}<button class="row" data-a="go" data-v="addCmd" data-fid="${f.name?f.id:'none'}"><span class="g" style="color:var(--blueText)">+ Commander eintragen</span></button></div>`},
+  return `${head('Zurück')}<h1>${esc(f.name||'Ohne Namen')}</h1><div class="lab">Name</div><input type="text" data-i="fname" data-id="${f.id}" value="${esc(f.name)}" maxlength="60"><div class="lab">Commander</div><div class="list">${f.cmds.filter(c=>!c.off).map(c=>`<div class="row">${icon(c.name)}<span class="g">${esc(c.name)}${arts(c.name).length?`<span class="sub" style="font-size:12px">Bild: ${esc(arts(c.name).map(a=>a.by).join(', '))}</span>`:''}</span><button class="txt dng" data-a="delCmd" data-f="${f.id}" data-id="${c.id}">Entfernen</button></div>`).join('')}<button class="row" data-a="go" data-v="addCmd" data-fid="${f.name?f.id:'none'}"><span class="g" style="color:var(--blueText)">+ Commander eintragen</span></button></div>`},
 pick(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1">${esc(t.title)}</strong><button class="txt" data-a="back"><strong>Fertig</strong></button><input type="search" id="q" data-i="q" value="${esc(t.q||'')}" placeholder="Karte suchen" autocorrect="off" spellcheck="false" aria-label="Karte suchen"></div><div id="pg" class="two" style="gap:8px;margin-top:12px">${pickGrid(t)}</div>`},
 edit(){return formView()},
 pasteBackup(t){return `${head('Abbrechen')}<h1>Backup-Text einfügen</h1><textarea data-i="ptxt" style="min-height:220px" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div style="height:14px"></div><button class="btn pri" data-a="loadText">Laden</button>`}
@@ -420,13 +462,13 @@ function askBack(){let a;try{a=JSON.parse(localStorage.getItem(ASK))}catch(e){}i
 
 const diffHtml=x=>`<div class="card"><p class="sub">Neu dabei (${x.add.length})</p>${x.add.map(c=>`<button class="add" data-a="showCard" data-n="${esc(c.replace(/^\d+ /,''))}">+ ${esc(c)}</button>`).join('')||'–'}<p class="sub" style="margin-top:14px">Raus (${x.rem.length})</p>${x.rem.map(c=>`<button class="rem" data-a="showCard" data-n="${esc(c.replace(/^\d+ /,''))}">− ${esc(c)}</button>`).join('')||'–'}</div>`;
 function pickList(t){if(t.f==='pcmd')return ui.stack.at(-2).p.cards.map(c=>c.n);const x=g(),d=deck(x.deck);return ver(d,x.ver).cards.map(c=>c.n)}
-function pickSel(t){if(t.f==='pcmd')return[ui.stack.at(-2).p.cmd];const x=g();return t.f==='best'?[x.best?.card]:x[t.f]}
+function pickSel(t){if(t.f==='pcmd')return parts(ui.stack.at(-2).p.cmd);const x=g();return t.f==='best'?[x.best?.card]:x[t.f]}
 function pickGrid(t){const q=(t.q||'').toLowerCase(),fold=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),sel=pickSel(t);
   const l=pickList(t).filter(n=>fold(n).includes(fold(q))).sort((a,b)=>BASIC.test(a)-BASIC.test(b)||a.localeCompare(b));
   return l.map(n=>`<button class="pick ${sel.includes(n)?'on':''}" aria-pressed="${sel.includes(n)}" data-a="card" data-n="${esc(n)}">${esc(n)}</button>`).join('')||'<p class="sub">Keine Karte gefunden.</p>'}
 
 function liveView(){const x=g(),d=deck(x.deck);
-  return `<h1 style="font-size:28px">${esc(d.name)}</h1>${x.opp.length?`<p class="sub" style="margin-top:-8px">gegen ${esc(x.opp.map(i=>opp(i)?.name).join(', '))}</p>`:''}
+  return `<h1 style="font-size:28px">${esc(d.name)}</h1>${x.opp.length?`<p class="sub" style="margin-top:-8px">gegen ${esc(x.opp.map(i=>short(opp(i)?.name)).join(', '))}</p>`:''}
   ${step('Zug','',x.turn||1,'turn','')}${step('Commander gewirkt',x.cmdTurn?`zuerst in Zug ${x.cmdTurn}`:'noch nicht',x.casts,'casts','')}
   ${ctr(d).map(c=>step(c.name,c.mode==='peak'?'höchster Wert':'',x.counters[c.id]||0,'ctr',`data-id="${c.id}"`)).join('')}
   <div style="height:14px"></div><button class="btn pri" data-a="finish">Partie beenden</button><button class="btn dng" data-a="discard">Partie verwerfen</button>`}
@@ -564,7 +606,7 @@ function statsView(){
   const de=tally(gs.flatMap(x=>[...x.hand,...x.board])).slice(0,10);
   if(de.length)h+=`<h2>Tote Karten</h2><div class="card"><div class="key"><span><i style="background:${L}"></i>auf der Hand</span><span><i style="background:${W}"></i>im Spiel wirkungslos</span></div>${bars(de.map(([k,n])=>{const a=gs.filter(x=>x.hand.includes(k)).length;return{c:k,n:k,t:`${a} Hand, ${n-a} Spiel`,v:[a,n-a]}}),de[0][1],[L,W])}</div>`;
   const op=tally(gs.flatMap(x=>x.opp));
-  if(op.length)h+=`<h2>Gegen</h2><div class="card"><table><tr><th>Commander</th><th>Partien</th><th>Siege</th></tr>${op.map(([k,n])=>`<tr><td>${opp(k)?`<button class="cl" data-a="showCard" data-n="${esc(opp(k).name.split(' + ')[0])}">${esc(oppName(k))}</button>`:esc(oppName(k))}</td><td>${n}</td><td>${gs.filter(x=>x.win&&x.opp.includes(k)).length}</td></tr>`).join('')}</table></div>`;
+  if(op.length)h+=`<h2>Gegen</h2><div class="card"><table><tr><th>Commander</th><th>Partien</th><th>Siege</th></tr>${op.map(([k,n])=>`<tr><td>${opp(k)?`${parts(opp(k).name).map((n,i,l)=>`<button class="cl" data-a="showCard" data-n="${esc(n)}">${esc(l.length>1?(i?'+ ':'')+n.split(',')[0]:n)}</button>`).join(' ')}${opp(k).who?` <span class="sub">(${esc(opp(k).who)})</span>`:''}`:esc(oppName(k))}</td><td>${n}</td><td>${gs.filter(x=>x.win&&x.opp.includes(k)).length}</td></tr>`).join('')}</table></div>`;
   if(d.versions.length>1)h+=`<h2>Versionen im Vergleich</h2><div class="card"><table><tr><th>Version</th><th>Partien</th><th>Siege</th>${cs[0]?`<th>${esc(cs[0].name)}</th>`:''}<th>Spaß</th></tr>${[...d.versions].reverse().map(v=>{const z=all.filter(x=>x.ver===v.id),y=summary(z);return `<tr><td>${esc(v.name)}</td><td>${y.n}</td><td>${y.n?pct(y.rate):'–'}</td>${cs[0]?`<td>${n1(avg(cv(z,cs[0])))}</td>`:''}<td>${n1(y.fun)}</td></tr>`}).join('')}</table></div>`;
   h+=`<h2>Letzte Partien</h2><div class="card"><div class="dots">${gs.slice(0,10).map(x=>`<button class="${x.win?'':'l'}" aria-label="${x.win?'Sieg':'Niederlage'} vom ${fdate(x.date)} öffnen" data-a="edit" data-id="${x.id}">${x.win?'S':'N'}</button>`).join('')}</div><p class="sub" style="margin:10px 0 0">Neueste zuerst. S = Sieg, N = Niederlage. Tippe auf eine Partie, um sie zu öffnen.</p></div>`;
   return h}
@@ -615,7 +657,7 @@ const A={
   reason(e){const b=g().best;b.reason=b.reason===e.n?'':e.n;upd()},
   openPick(e){push({v:'pick',f:e.f,title:{best:'Beste Karte',hand:'Tot auf der Hand',board:'Brachte nichts'}[e.f]})},
   pickCmd(){push({v:'pick',f:'pcmd',title:'Commander'})},
-  card(e){const t=topv();if(t.f==='pcmd'){const p=ui.stack.at(-2);const old=p.p.cmd;p.p.cmd=e.n;if(!p.name||p.name===old)p.name=e.n;return pop()}
+  card(e){const t=topv();if(t.f==='pcmd'){const p=ui.stack.at(-2);setCmd(p,e.n);return pop()}
     const x=g();if(t.f==='best'){x.best=x.best?.card===e.n?null:{card:e.n,reason:''};if(!ui.edit)save();return pop()}
     tgl(x[t.f],e.n);if(!ui.edit)save();$('#pg').innerHTML=pickGrid(t)},
   saveGame(){const x=g();const miss=[['win','Gewonnen oder verloren?'],['turn','Letzter Zug fehlt'],['cmdTurn','Zug des Commanders fehlt'],['fun','Spaß fehlt']].find(([f])=>x[f]==null);
@@ -631,8 +673,8 @@ const A={
   tip(e){const i=insList[+e.i];if(i.tip.see)return showCard(i.tip.see);push({v:'tip',deck:e.deck,h:i.h,t:i.t,...i.tip});loadTip(topv())},tipRetry(){loadTip(topv())},
   bracket(e){const v=ver(deck(e.deck),e.id),n=+e.n;v.bracket=v.bracket===n?null:n;mark();render()},
   gf(e){ui.gf=e.id;render()},sd(e){ui.stat={deck:e.id,ver:'all'};render()},sv(e){ui.stat.ver=e.id;render()},
-  parse(){const t=topv(),p=parse(t.txt||'');if(p.cards.length<2)return toast('Keine Deckliste erkannt');push({v:'preview',id:t.id,p,name:t.id?`Version ${deck(t.id).versions.length+1}`:p.cmd})},
-  saveDeck(){const t=topv();if(!t.p.cmd)return toast('Wähl zuerst den Commander');const pr=preset(t.p.cmd);const d={id:uid(),name:t.name.trim()||t.p.cmd,commander:t.p.cmd,link:'',...pr,versions:[{id:uid(),name:'Version 1',date:today(),note:'',bracket:null,cards:t.p.cards}]};S.decks.push(d);mark();ui.stack=[];ui.tab='decks';push({v:'deck',id:d.id});toast('Deck gespeichert')},
+  parse(){const t=topv(),p=parse(t.txt||'');if(p.cards.length<2)return toast('Keine Deckliste erkannt');push({v:'preview',id:t.id,p,name:t.id?`Version ${deck(t.id).versions.length+1}`:short(p.cmd)})},
+  saveDeck(){const t=topv();if(!t.p.cmd)return toast('Wähl zuerst den Commander');const pr=preset(t.p.cmd);const d={id:uid(),name:t.name.trim()||short(t.p.cmd),commander:t.p.cmd,link:'',...pr,versions:[{id:uid(),name:'Version 1',date:today(),note:'',bracket:null,cards:t.p.cards}]};S.decks.push(d);mark();ui.stack=[];ui.tab='decks';push({v:'deck',id:d.id});toast('Deck gespeichert')},
   saveVer(){const t=topv(),d=deck(t.id);d.versions.push({id:uid(),name:t.name.trim()||`Version ${d.versions.length+1}`,date:today(),note:(t.note||'').trim(),bracket:last(d).bracket,cards:t.p.cards});mark();ui.stack.splice(-2);render();toast('Version gespeichert')},
   delDeck(e){if(S.live?.g.deck===e.id)return toast('Beende zuerst die laufende Partie');const n=S.games.filter(x=>x.deck===e.id).length;dialog('Deck löschen?',n?`Damit löschst du auch ${pl(n,'Partie','Partien')} dieses Decks.`:'Alle Versionen werden gelöscht.',[['Löschen','dng',()=>{S.decks=S.decks.filter(x=>x.id!==e.id);S.games=S.games.filter(x=>x.deck!==e.id);if(S.lastDeck===e.id)S.lastDeck=null;ui.setup=null;ui.gf='all';mark();pop()}],['Abbrechen','',null]])},
   delVer(e){dialog('Version löschen?','Mit dieser Version gibt es noch keine Partie.',[['Löschen','dng',()=>{const d=deck(e.deck);ui.stack.pop();d.versions=d.versions.filter(v=>v.id!==e.id);mark();render()}],['Abbrechen','',null]])},
@@ -645,19 +687,21 @@ const A={
   saveCmd(){const t=topv(),n=(t.name||'').trim(),w=(t.who||'').trim();if(!n)return toast('Wähl zuerst den Commander');if(t.fid==='new'&&!w)return toast('Gib den Namen der Person ein');
     let f=t.fid==='none'?S.friends.find(x=>!x.name):t.fid==='new'?S.friends.find(x=>x.name.toLowerCase()===w.toLowerCase()):S.friends.find(x=>x.id===t.fid);
     if(!f){f={id:uid(),name:t.fid==='none'?'':w,cmds:[]};S.friends.push(f)}
-    let c=f.cmds.find(x=>x.name.toLowerCase()===n.toLowerCase());if(c)c.off=false;else{c={id:uid(),name:n,off:false};f.cmds.push(c)}
+    let c=f.cmds.find(x=>samePair(x.name,n));if(c)c.off=false;else{c={id:uid(),name:n,off:false};f.cmds.push(c)}
     const y=ui.stack.at(-2);const picking=(!y&&ui.tab==='play')||y?.v==='edit';mark();
     if(picking&&ctx()&&!ctx().opp.includes(c.id)){const z=ctx();if(f.name)z.opp=z.opp.filter(i=>opp(i)?.fid!==f.id);if(z.opp.length<maxP(z)-1)z.opp.push(c.id);z.players=Math.max(z.players,z.opp.length+1);save()}
     pop();toast('Eingetragen')},
   delCmd(e){const f=S.friends.find(x=>x.id===e.f),c=f.cmds.find(x=>x.id===e.id);const used=S.games.some(x=>x.opp.includes(c.id))||S.live?.g.opp.includes(c.id);dialog(`${c.name} entfernen?`,used?'Alte Partien bleiben erhalten.':'Du kannst ihn jederzeit neu eintragen.',[['Entfernen','dng',()=>{if(used)c.off=true;else f.cmds=f.cmds.filter(x=>x!==c);if(ui.setup)ui.setup.opp=ui.setup.opp.filter(i=>i!==c.id);if(!f.cmds.length){S.friends=S.friends.filter(x=>x!==f);ui.stack.pop()}mark();render()}],['Abbrechen','',null]])},
   backup,
   ren(){const t=topv();t.ren=deck(t.id).name;render();const i=$('#ren');i.focus();i.setSelectionRange(i.value.length,i.value.length)},
-  renOk(){const t=topv(),d=deck(t.id),n=(t.ren||'').trim()||d.commander;t.ren=null;if(n!==d.name){d.name=n;mark()}render()},
+  renOk(){const t=topv(),d=deck(t.id),n=(t.ren||'').trim()||short(d.commander);t.ren=null;if(n!==d.name){d.name=n;mark()}render()},
   tglCards(){const t=topv();t.open=!t.open;render()},
   async copyList(e){const d=deck(e.deck);try{await navigator.clipboard.writeText(listText(d,ver(d,e.id)));toast('Liste kopiert')}catch(x){toast('Kopieren nicht möglich')}},
   showCard(e){showCard(e.n)},flip(){cvBack=!cvBack;cvShow()},closeCard(){cvN='';cvShow()},
   openLink(e){try{localStorage.setItem(ASK,JSON.stringify({id:e.id,at:Date.now()}))}catch(x){}},
-  cmdr(e){ui.stack.at(-2).name=e.n;pop()},
+  cmdr(e){const t=topv();setCmd(ui.stack.at(-2),t.pf?t.pf+' + '+e.n:e.n);pop()},
+  partner(e){const t=topv(),b=parts(t.v==='addCmd'?t.name:t.v==='preview'?t.p.cmd:deck(t.id).commander)[1];setCmd(t,b&&fold(b)===fold(e.n)?e.of:e.of+' + '+e.n);render()},
+  allPartners(e){push({v:'cmdr',pf:e.of})},
   dbRetry(){loadCards()},
   saveLink(){const t=topv(),l=cleanLink(t.name);if((t.name||'').trim()&&!l)return toast('Das ist keine gültige Adresse');deck(t.id).link=l;mark();pop();if(l)toast('Link gespeichert')},
   delLink(){deck(topv().id).link='';mark();pop()},
