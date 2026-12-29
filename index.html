@@ -72,7 +72,7 @@ nav.tabs svg{display:block;margin:0 auto 2px;width:25px;height:25px;fill:none;st
 nav.tabs .on{color:var(--blueText);font-weight:600}
 .bar{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,#000 26%);padding:26px 16px calc(var(--sb) + 10px);z-index:4}
 .bar>*{max-width:528px;margin:0 auto}
-.top{position:sticky;top:0;z-index:4;background:#000;margin:calc((var(--st) + 14px)*-1) -16px 0;padding:calc(var(--st) + 8px) 16px 6px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.top{position:sticky;top:0;z-index:4;background:#000;margin:calc((var(--st) + 14px)*-1) -16px 0;padding:calc(var(--st) + 22px) 16px 8px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 input[type=text],input[type=search],input[type=date],textarea{width:100%;min-height:50px;background:var(--c1);border:1px solid var(--c3);border-radius:12px;padding:12px 14px;font-size:17px;-webkit-appearance:none;appearance:none}
 input::placeholder,textarea::placeholder{color:#98989d}
 textarea{min-height:96px;resize:vertical;display:block}
@@ -117,10 +117,11 @@ th{color:var(--t2);font-weight:500;font-size:13px}td,th{text-align:right;padding
 .chero{position:absolute;top:0;left:0;right:0;height:calc(var(--st) + min(66vw,370px));z-index:-1;opacity:var(--ho,1);-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
 .chero img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
 .hsp,.cred{display:none}
-.chero+.top{background:none;min-height:calc(var(--st) + 58px);justify-content:flex-start}
-.chero+.top .txt{background:#1c1c1ee6;color:#fff;font-weight:600;border-radius:22px;padding:0 16px 0 12px;box-shadow:0 0 0 1px #ffffff2e,0 2px 10px #0008}
+.chero+.top{background:none;min-height:calc(var(--st) + 74px);justify-content:flex-start}
+.bk{background:#1c1c1ee6;color:#fff;font-weight:600;border-radius:22px;padding:0 16px 0 12px!important}
+.chero+.top .txt{box-shadow:0 0 0 1px #ffffff2e,0 2px 10px #0008}
 .solid .chero+.top{background:#000;box-shadow:0 1px var(--sep)}
-.chero+.top+.hsp{display:block;height:calc(min(66vw,370px) - 130px)}
+.chero+.top+.hsp{display:block;height:calc(min(66vw,370px) - 146px)}
 .chero~h1{text-shadow:0 1px 12px #000;margin-bottom:6px}
 .chero~.cred{display:block;font-size:12px;color:var(--t2);margin:0 0 18px}
 .bk{display:inline-flex;align-items:center;gap:8px;flex:none}
@@ -150,13 +151,18 @@ a.btn{color:inherit;text-decoration:none;display:grid;place-items:center}
 button.ins{width:100%;text-align:left;align-items:center}button.ins>div{flex:1;min-width:0}
 .warn{color:var(--orange)}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.grid3 .num{min-height:56px;font-size:20px}
+.cl{display:block;width:100%;text-align:left;min-height:44px}
+td .cl{display:inline-flex;align-items:center;min-height:32px;color:var(--blueText)}
+.cl .t span:first-child{color:var(--blueText)}
+.drag body{overflow-x:clip}
+.drag #v{will-change:transform}
 </style>
 </head>
 <body>
 <main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="cv" role="dialog" aria-modal="true" aria-label="Karte"></div><div id="dlg" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
-const APP='1.4', KEY='cmdlog.v1', $=s=>document.querySelector(s);
+const APP='1.5', KEY='cmdlog.v1', $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -366,8 +372,8 @@ deck(t){const d=deck(t.id);const n=x=>S.games.filter(y=>y.ver===x.id).length;
 link(t){const d=deck(t.id);t.name??=d.link;
   return `${head('Abbrechen')}<h1>Link zum Deck</h1><p class="sub">Öffne dein Deck in Moxfield, kopiere die Adresse und füge sie hier ein.</p><input type="text" inputmode="url" data-i="tname" value="${esc(t.name)}" maxlength="600" placeholder="https://moxfield.com/decks/…" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Link zum Deck"><div style="height:16px"></div><button class="btn pri" data-a="saveLink">Speichern</button>${d.link?`<button class="btn dng" data-a="delLink">Link entfernen</button>`:''}`},
 cmdr(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1">Commander</strong><button class="txt" data-a="back">Abbrechen</button><input type="search" data-i="cq" value="${esc(t.q||'')}" placeholder="Commander suchen" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Commander suchen"></div><div id="cl" style="margin-top:12px">${cmdList(t)}</div>`},
-tip(t){return `${head('Zurück')}<h1>${esc(t.h)}</h1><p class="sub">${esc(t.t)}</p><div class="card" style="margin-top:16px">${esc(t.text)}</div>
-  ${t.st==='load'?'<p class="sub">Kartenideen werden geladen …</p>':t.st==='err'?`<p class="sub">${esc(t.msg)}</p><button class="btn" data-a="tipRetry">Noch einmal versuchen</button>`:t.st==='ok'?`<div class="lab">${t.card?'Ähnliche Aufgabe, höchstens gleich teuer':'Kartenideen in deinen Farben'}</div><div class="list">${t.res.map(tipCard).join('')}</div><p class="sub" style="margin:0 4px">Beliebte Karten, die noch nicht in deiner aktuellen Liste sind. Game Changer sind ausgelassen. Ob sie zu deinem Plan passen, entscheidest du.</p>`:t.card?'<p class="sub">Zu dieser Karte habe ich keine passenden Alternativen gefunden.</p>':''}`},
+tip(t){return `${head('Zurück')}<h1>${esc(t.h)}</h1><p class="sub">${esc(t.t)}</p><div class="card" style="margin-top:16px">${esc(t.text)}</div>${t.card?`<button class="btn" data-a="showCard" data-n="${esc(t.card)}">Karte ansehen</button>`:''}
+  ${t.st==='load'?'<p class="sub">Kartenideen werden geladen …</p>':t.st==='err'?`<p class="sub">${esc(t.msg)}</p><button class="btn" data-a="tipRetry">Noch einmal versuchen</button>`:t.st==='ok'?`<div class="lab">${t.card?'Ähnliche Aufgabe, höchstens gleich teuer':'Kartenideen in deinen Farben'}</div><div class="list">${t.res.map(tipCard).join('')}</div><p class="sub" style="margin:0 4px">Beliebte Karten, die in der aktuellen Liste von ${esc(deck(t.deck).name)} noch fehlen. Game Changer sind ausgelassen. Ob sie zu deinem Plan passen, entscheidest du.</p>`:t.card?'<p class="sub">Zu dieser Karte habe ich keine passenden Alternativen gefunden.</p>':''}`},
 version(t){const d=deck(t.deck),i=d.versions.findIndex(v=>v.id===t.id),v=d.versions[i];const used=S.games.some(x=>x.ver===v.id)||S.live?.g.ver===v.id;
   return `${head('Zurück')}<h1>${esc(v.name)}</h1><div class="lab">Name der Version</div><input type="text" data-i="vname" data-deck="${d.id}" data-id="${v.id}" value="${esc(v.name)}" maxlength="60">${brView(d,v)}<div class="lab">Notiz</div><textarea data-i="vnote" data-deck="${d.id}" data-id="${v.id}" maxlength="500" style="min-height:76px" placeholder="z. B. mehr Ramp, weniger teure Karten">${esc(v.note)}</textarea>${i?`<h2>Geändert gegenüber ${esc(d.versions[i-1].name)}</h2>${diffHtml(diff(d.versions[i-1].cards,v.cards))}`:''}<h2>Karten (${v.cards.reduce((s,c)=>s+c.q,0)})</h2>${cardGrid(d,v)}${!used&&d.versions.length>1?`<button class="btn dng" data-a="delVer" data-deck="${d.id}" data-id="${v.id}">Version löschen</button>`:''}`},
 counter(t){const d=deck(t.deck),c=t.id&&d.counters.find(x=>x.id===t.id);t.name??=c?.name||'';t.mode??=c?.mode||'sum';
@@ -531,10 +537,10 @@ function insights(d,gs,v){const s=summary(gs),o=[],add=(k,h,t,p,tip)=>o.push({k,
       if(f>=2&&f/s.n>=.3)add('bad','Motor springt nicht an',`In ${f} von ${s.n} Partien kaum Elementare und kaum Karten. Prüfe Mana und Schutz für Bello.`,8,{text:'Bello braucht früh Mana und dazu teure Artefakte und Verzauberungen. Mehr günstige Manaquellen bringen beides schneller aufs Feld.',q:Q.ramp})}}
   const inDeck=new Set(last(d).cards.map(c=>c.n.toLowerCase()));
   for(const[k,n]of tally(gs.flatMap(x=>[...new Set([...x.hand,...x.board])])).slice(0,2))if(n>=3&&inDeck.has(k.toLowerCase()))add('idea',`${k} überdenken`,`In ${n} von ${s.n} Partien eine tote Karte.`,6.5,{card:k,text:`Überleg, ob ${k} noch zu deinem Plan passt oder ob eine andere Karte dieselbe Aufgabe besser erfüllt.`});
-  const b=tally(gs.filter(x=>x.best).map(x=>x.best.card))[0];if(b&&b[1]>=3)add('good',`${b[0]} trägt das Deck`,`${b[1]}-mal beste Karte.`,5);
+  const b=tally(gs.filter(x=>x.best).map(x=>x.best.card))[0];if(b&&b[1]>=3)add('good',`${b[0]} trägt das Deck`,`${b[1]}-mal beste Karte.`,5,{see:b[0]});
   for(const[k]of tally(gs.flatMap(x=>x.opp))){const z=gs.filter(x=>x.opp.includes(k));if(z.length>=3&&!z.some(x=>x.win)){add('bad',`Schwer gegen ${oppName(k)}`,`${z.length} Partien, noch kein Sieg.`,5.5,oppTip(z));break}}
   return o.sort((a,b)=>b.p-a.p).slice(0,6)}
-function bars(l,max,segs){return l.map(r=>`<div class="br"><div class="t"><span>${esc(r.n)}</span><span>${esc(r.t)}</span></div><div class="tr" aria-hidden="true">${r.v.map((x,i)=>x>0?`<i style="width:${x/max*100}%;background:${segs[i]}"></i>`:'').join('')}</div></div>`).join('')}
+function bars(l,max,segs){return l.map(r=>`<${r.c?`button data-a="showCard" data-n="${esc(r.c)}"`:'div'} class="br ${r.c?'cl':''}"><div class="t"><span>${esc(r.n)}</span><span>${esc(r.t)}</span></div><div class="tr" aria-hidden="true">${r.v.map((x,i)=>x>0?`<i style="width:${x/max*100}%;background:${segs[i]}"></i>`:'').join('')}</div></${r.c?'button':'div'}>`).join('')}
 let insList=[];
 function statsView(){
   if(!S.decks.length||!S.games.length)return `<h1>Statistik</h1><div class="card sub">Nach der ersten eingetragenen Partie siehst du hier die Auswertung.</div>`;
@@ -554,11 +560,11 @@ function statsView(){
   const is=tally(gs.flatMap(x=>x.issues)).slice(0,8);
   if(is.length){const m=is[0][1];h+=`<h2>Häufigste Fehler</h2><div class="card"><div class="key"><span><i style="background:${L}"></i>in Niederlagen</span><span><i style="background:${W}"></i>in Siegen</span></div>${bars(is.map(([k,n])=>{const l=s.l.filter(x=>x.issues.includes(k)).length;return{n:k,t:`${n}× (${l} N, ${n-l} S)`,v:[l,n-l]}}),m,[L,W])}</div>`}
   const be=tally(gs.filter(x=>x.best).map(x=>x.best.card)).slice(0,8);
-  if(be.length)h+=`<h2>Beste Karten</h2><div class="card">${bars(be.map(([k,n])=>{const r=tally(gs.filter(x=>x.best?.card===k&&x.best.reason).map(x=>x.best.reason))[0];return{n:k+(r?` (${r[0]})`:''),t:n+'×',v:[n]}}),be[0][1],[W])}</div>`;
+  if(be.length)h+=`<h2>Beste Karten</h2><div class="card">${bars(be.map(([k,n])=>{const r=tally(gs.filter(x=>x.best?.card===k&&x.best.reason).map(x=>x.best.reason))[0];return{c:k,n:k+(r?` (${r[0]})`:''),t:n+'×',v:[n]}}),be[0][1],[W])}</div>`;
   const de=tally(gs.flatMap(x=>[...x.hand,...x.board])).slice(0,10);
-  if(de.length)h+=`<h2>Tote Karten</h2><div class="card"><div class="key"><span><i style="background:${L}"></i>auf der Hand</span><span><i style="background:${W}"></i>im Spiel wirkungslos</span></div>${bars(de.map(([k,n])=>{const a=gs.filter(x=>x.hand.includes(k)).length;return{n:k,t:`${a} Hand, ${n-a} Spiel`,v:[a,n-a]}}),de[0][1],[L,W])}</div>`;
+  if(de.length)h+=`<h2>Tote Karten</h2><div class="card"><div class="key"><span><i style="background:${L}"></i>auf der Hand</span><span><i style="background:${W}"></i>im Spiel wirkungslos</span></div>${bars(de.map(([k,n])=>{const a=gs.filter(x=>x.hand.includes(k)).length;return{c:k,n:k,t:`${a} Hand, ${n-a} Spiel`,v:[a,n-a]}}),de[0][1],[L,W])}</div>`;
   const op=tally(gs.flatMap(x=>x.opp));
-  if(op.length)h+=`<h2>Gegen</h2><div class="card"><table><tr><th>Commander</th><th>Partien</th><th>Siege</th></tr>${op.map(([k,n])=>`<tr><td>${esc(oppName(k))}</td><td>${n}</td><td>${gs.filter(x=>x.win&&x.opp.includes(k)).length}</td></tr>`).join('')}</table></div>`;
+  if(op.length)h+=`<h2>Gegen</h2><div class="card"><table><tr><th>Commander</th><th>Partien</th><th>Siege</th></tr>${op.map(([k,n])=>`<tr><td>${opp(k)?`<button class="cl" data-a="showCard" data-n="${esc(opp(k).name.split(' + ')[0])}">${esc(oppName(k))}</button>`:esc(oppName(k))}</td><td>${n}</td><td>${gs.filter(x=>x.win&&x.opp.includes(k)).length}</td></tr>`).join('')}</table></div>`;
   if(d.versions.length>1)h+=`<h2>Versionen im Vergleich</h2><div class="card"><table><tr><th>Version</th><th>Partien</th><th>Siege</th>${cs[0]?`<th>${esc(cs[0].name)}</th>`:''}<th>Spaß</th></tr>${[...d.versions].reverse().map(v=>{const z=all.filter(x=>x.ver===v.id),y=summary(z);return `<tr><td>${esc(v.name)}</td><td>${y.n}</td><td>${y.n?pct(y.rate):'–'}</td>${cs[0]?`<td>${n1(avg(cv(z,cs[0])))}</td>`:''}<td>${n1(y.fun)}</td></tr>`}).join('')}</table></div>`;
   h+=`<h2>Letzte Partien</h2><div class="card"><div class="dots">${gs.slice(0,10).map(x=>`<button class="${x.win?'':'l'}" aria-label="${x.win?'Sieg':'Niederlage'} vom ${fdate(x.date)} öffnen" data-a="edit" data-id="${x.id}">${x.win?'S':'N'}</button>`).join('')}</div><p class="sub" style="margin:10px 0 0">Neueste zuerst. S = Sieg, N = Niederlage. Tippe auf eine Partie, um sie zu öffnen.</p></div>`;
   return h}
@@ -622,7 +628,7 @@ const A={
     toast('Partie gespeichert')},
   edit(e){ui.edit=clone(S.games.find(x=>x.id===e.id));push({v:'edit',id:e.id})},
   delGame(){dialog('Partie löschen?','Sie verschwindet auch aus der Statistik.',[['Löschen','dng',()=>{S.games=S.games.filter(x=>x.id!==ui.edit.id);ui.edit=null;mark();pop()}],['Abbrechen','',null]])},
-  tip(e){const i=insList[+e.i];push({v:'tip',deck:e.deck,h:i.h,t:i.t,...i.tip});loadTip(topv())},tipRetry(){loadTip(topv())},
+  tip(e){const i=insList[+e.i];if(i.tip.see)return showCard(i.tip.see);push({v:'tip',deck:e.deck,h:i.h,t:i.t,...i.tip});loadTip(topv())},tipRetry(){loadTip(topv())},
   bracket(e){const v=ver(deck(e.deck),e.id),n=+e.n;v.bracket=v.bracket===n?null:n;mark();render()},
   gf(e){ui.gf=e.id;render()},sd(e){ui.stat={deck:e.id,ver:'all'};render()},sv(e){ui.stat.ver=e.id;render()},
   parse(){const t=topv(),p=parse(t.txt||'');if(p.cards.length<2)return toast('Keine Deckliste erkannt');push({v:'preview',id:t.id,p,name:t.id?`Version ${deck(t.id).versions.length+1}`:p.cmd})},
@@ -667,6 +673,46 @@ const I={ptxt:(v)=>topv().txt=v,pname:v=>topv().name=v,tname:v=>topv().name=v,tw
   ren(v){topv().ren=v},vnote(v,e){ver(deck(e.deck),e.id).note=v;save()},pnote(v){topv().note=v},vname(v,e){if(v.trim()){ver(deck(e.deck),e.id).name=v.trim();save()}},
   fname(v,e){if(v.trim()){S.friends.find(f=>f.id===e.id).name=v.trim();save()}}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset);else if(e.target.id==='cv')A.closeCard();if(b?.dataset.a!=='openLink')askBack()});
+/* ---------- Wischen: zwischen den Reitern und vom linken Rand zurück ---------- */
+const TABS=['play','games','stats','decks','more'],calm=matchMedia('(prefers-reduced-motion:reduce)');
+let sw=null,swBusy=false;
+const slide=(x,ms)=>{const v=$('#v');v.style.transition=ms&&!calm.matches?`transform ${ms}ms ease-out`:'none';v.style.transform=x?`translateX(${x}px)`:''};
+const slideEnd=()=>{slide(0,0);$('#v').style.transition='';document.documentElement.classList.remove('drag');swBusy=false};
+// Gibt es Eingaben, die beim Zurückwischen verloren gingen?
+function unsaved(t){if(!t)return false;const x=y=>!!(y||'').trim();
+  if(t.v==='paste'||t.v==='pasteBackup')return x(t.txt);if(t.v==='preview')return x(t.note);if(t.v==='addCmd')return x(t.name)||x(t.who);
+  if(t.v==='link')return t.name!==deck(t.id).link;if(t.v==='deck')return t.ren!=null&&t.ren!==deck(t.id).name;
+  if(t.v==='counter'){const c=t.id&&deck(t.deck).counters.find(c=>c.id===t.id);return t.name!==(c?.name||'')||t.mode!==(c?.mode||'sum')}
+  return false}
+const isForm=()=>!topv()&&ui.tab==='play'&&S.live?.stage==='form';
+function swipeBack(){const t=topv();
+  if(isForm()||t?.v==='edit')return A.formBack();
+  if(unsaved(t))return dialog('Eingaben verwerfen?','Was du hier eingegeben hast, ist noch nicht gespeichert.',[['Verwerfen','dng',pop],['Weiter bearbeiten','',null]]);
+  pop()}
+document.addEventListener('touchstart',e=>{sw=null;if(e.touches.length!==1||swBusy||$('#dlg').classList.contains('on')||(visualViewport?.scale||1)>1.01)return;
+  const p=e.touches[0],edge=p.clientX<=30,sub=!!topv()||isForm();
+  if(cvN){if(edge)sw={k:'card'}}
+  else if(sub){if(edge)sw={k:'back',move:!$('.bar')&&!unsaved(topv())}}
+  else if(!e.target.closest('.hs,input,textarea,select,nav'))sw={k:'tab',move:true};
+  if(sw)Object.assign(sw,{x:p.clientX,y:p.clientY,at:e.timeStamp,dx:0,on:false})},{passive:true});
+document.addEventListener('touchmove',e=>{if(!sw)return;if(e.touches.length!==1){if(sw.on)slideEnd();sw=null;return}
+  const p=e.touches[0],dx=p.clientX-sw.x,dy=p.clientY-sw.y;
+  if(!sw.on){if(Math.abs(dx)<10&&Math.abs(dy)<10)return;
+    if(Math.abs(dx)<Math.abs(dy)*1.5||(sw.k!=='tab'&&dx<0)){sw=null;return} // senkrecht: normales Scrollen
+    sw.on=true;if(sw.move)document.documentElement.classList.add('drag')}
+  if(e.cancelable)e.preventDefault();sw.dx=dx;sw.v=dx/Math.max(1,e.timeStamp-sw.at);
+  if(sw.move){const i=TABS.indexOf(ui.tab)+(dx<0?1:-1);slide(sw.k==='back'?Math.max(0,dx):TABS[i]?dx:dx/5,0)}},{passive:false});
+function swUp(ok){const s=sw;sw=null;if(!s?.on)return;const w=innerWidth,far=Math.abs(s.dx)>w*.3||(Math.abs(s.dx)>40&&Math.abs(s.v)>.45);
+  const back=()=>{swBusy=true;slide(0,160);setTimeout(slideEnd,calm.matches?0:170)};
+  if(!ok||!far||(s.k!=='tab'&&s.dx<0))return s.move?back():undefined;
+  if(s.k==='card')return A.closeCard();
+  if(!s.move)return swipeBack();
+  const dir=s.dx<0?-1:1,i=TABS.indexOf(ui.tab)-dir;if(s.k==='tab'&&!TABS[i])return back();
+  swBusy=true;slide(dir*w,120);
+  setTimeout(()=>{if(s.k==='back'){swipeBack();return slideEnd()}
+    A.tab({k:TABS[i]});slide(-dir*w*.35,0);$('#v').offsetWidth;slide(0,160);setTimeout(slideEnd,calm.matches?0:170)},calm.matches?0:125)}
+document.addEventListener('touchend',()=>swUp(true));document.addEventListener('touchcancel',()=>swUp(false));
+
 document.addEventListener('keydown',e=>{if(e.target.id==='ren'&&e.key==='Enter'&&!e.isComposing)A.renOk()});
 document.addEventListener('visibilitychange',()=>askBack());addEventListener('focus',()=>askBack());addEventListener('pageshow',()=>askBack());
 document.addEventListener('input',e=>{const k=e.target.dataset?.i;if(k&&I[k])I[k](e.target.value,e.target.dataset)});
