@@ -114,15 +114,15 @@ th{color:var(--t2);font-weight:500;font-size:13px}td,th{text-align:right;padding
 .chip.wi{display:inline-flex;align-items:center;gap:8px;padding:6px 15px 6px 7px}
 .deck.wi{display:flex;align-items:center;gap:14px;padding:14px 16px}.deck.wi .g{flex:1;min-width:0}
 #v{position:relative;isolation:isolate}
-.hero{position:absolute;top:0;left:0;right:0;height:calc(var(--st) + min(66vw,370px));z-index:-1;opacity:var(--ho,1);-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
-.hero img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
+.chero{position:absolute;top:0;left:0;right:0;height:calc(var(--st) + min(66vw,370px));z-index:-1;opacity:var(--ho,1);-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+.chero img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
 .hsp,.cred{display:none}
-.hero+.top{background:none;min-height:calc(var(--st) + 58px);justify-content:flex-start}
-.hero+.top .txt{background:#1c1c1ee6;color:#fff;font-weight:600;border-radius:22px;padding:0 16px 0 12px;box-shadow:0 0 0 1px #ffffff2e,0 2px 10px #0008}
-.solid .hero+.top{background:#000;box-shadow:0 1px var(--sep)}
-.hero+.top+.hsp{display:block;height:calc(min(66vw,370px) - 130px)}
-.hero~h1{text-shadow:0 1px 12px #000;margin-bottom:6px}
-.hero~.cred{display:block;font-size:12px;color:var(--t2);margin:0 0 18px}
+.chero+.top{background:none;min-height:calc(var(--st) + 58px);justify-content:flex-start}
+.chero+.top .txt{background:#1c1c1ee6;color:#fff;font-weight:600;border-radius:22px;padding:0 16px 0 12px;box-shadow:0 0 0 1px #ffffff2e,0 2px 10px #0008}
+.solid .chero+.top{background:#000;box-shadow:0 1px var(--sep)}
+.chero+.top+.hsp{display:block;height:calc(min(66vw,370px) - 130px)}
+.chero~h1{text-shadow:0 1px 12px #000;margin-bottom:6px}
+.chero~.cred{display:block;font-size:12px;color:var(--t2);margin:0 0 18px}
 .bk{display:inline-flex;align-items:center;gap:8px;flex:none}
 .bk:before{content:"";width:10px;height:10px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(45deg);margin-left:4px}
 .tt{flex:1;min-width:0;text-align:center;padding-right:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden}
@@ -148,7 +148,7 @@ a.btn{color:inherit;text-decoration:none;display:grid;place-items:center}
 <main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="cv" role="dialog" aria-modal="true" aria-label="Karte"></div><div id="dlg" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
-const APP='1.3', KEY='cmdlog.v1', $=s=>document.querySelector(s);
+const APP='1.3.1', KEY='cmdlog.v1', $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -287,8 +287,8 @@ function render(){
   heroFade();
 }
 // Das Bild ist ausgeblendet, sobald der Titel die Kopfzeile erreicht. Erst dann wird die Kopfzeile deckend.
-function heroFade(){const h=$('.hero'),e=document.documentElement;let o=1;
-  if(h){const t=h.nextElementSibling,x=$('.hero~h1,.hero~.ren');o=Math.min(1,Math.max(0,1-scrollY/Math.max(60,x.offsetTop-t.offsetHeight)))}
+function heroFade(){const h=$('.chero'),e=document.documentElement;let o=1;
+  if(h){const t=h.nextElementSibling,x=$('.chero~h1,.chero~.ren');o=Math.min(1,Math.max(0,1-scrollY/Math.max(60,x.offsetTop-t.offsetHeight)))}
   e.style.setProperty('--ho',o.toFixed(3));e.classList.toggle('solid',!!h&&o===0)}
 const push=o=>{ui.stack.push(o);render()};
 const pop=()=>{const s=scroll;ui.stack.pop();const k=vkey();const y=s[k]||0;render();scrollTo(0,y)};
@@ -343,7 +343,7 @@ preview(t){const d=t.id&&deck(t.id),p=t.p;
   return `${head('Zurück')}<h1>Deck prüfen</h1>${warn}<div class="lab">Commander</div><button class="btn" data-a="pickCmd">${esc(p.cmd||'Commander auswählen')}</button><div class="lab">Name des Decks</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="80" placeholder="${esc(p.cmd||'Name')}"><p class="sub" style="margin:16px 4px">${p.n} Karten erkannt. Was du beim Spielen mitzählst, legst du danach im Deck fest.</p><button class="btn pri" data-a="saveDeck">Deck speichern</button>`},
 deck(t){const d=deck(t.id);const n=x=>S.games.filter(y=>y.ver===x.id).length;
   const a=art(d.commander);
-  return `${a?`<div class="hero"><img src="${a.src}" alt="${esc(d.commander)}" data-art></div>`:''}${head('Zurück',a?`<span class="tt" aria-hidden="true">${esc(d.name)}</span>`:'')}<div class="hsp"></div>${t.ren!=null?`<div class="ren"><input type="text" id="ren" data-i="ren" value="${esc(t.ren)}" maxlength="80" placeholder="${esc(d.commander)}" enterkeyhint="done" aria-label="Name des Decks"><button class="txt" data-a="renOk"><strong>Fertig</strong></button></div>`:`<h1>${esc(d.name)}<button class="pen" aria-label="Deck umbenennen" data-a="ren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg></button></h1>`}${a?`<p class="cred">Bild: ${esc(a.by)}, © Wizards of the Coast</p>`:''}
+  return `${a?`<div class="chero"><img src="${a.src}" alt="${esc(d.commander)}" data-art></div>`:''}${head('Zurück',a?`<span class="tt" aria-hidden="true">${esc(d.name)}</span>`:'')}<div class="hsp"></div>${t.ren!=null?`<div class="ren"><input type="text" id="ren" data-i="ren" value="${esc(t.ren)}" maxlength="80" placeholder="${esc(d.commander)}" enterkeyhint="done" aria-label="Name des Decks"><button class="txt" data-a="renOk"><strong>Fertig</strong></button></div>`:`<h1>${esc(d.name)}<button class="pen" aria-label="Deck umbenennen" data-a="ren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg></button></h1>`}${a?`<p class="cred">Bild: ${esc(a.by)}, © Wizards of the Coast</p>`:''}
   ${d.link?`<a class="btn pri" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer" data-a="openLink" data-id="${d.id}">${/(^|\.)moxfield\.com$/i.test(new URL(d.link).hostname)?'Auf Moxfield öffnen':'Deckseite öffnen'}</a>`:''}<button class="btn ${d.link?'':'pri'}" data-a="go" data-v="paste" data-id="${d.id}">Geänderte Liste einfügen</button><button class="btn" data-a="go" data-v="link" data-id="${d.id}">${d.link?'Link ändern':'Moxfield-Link hinzufügen'}</button>
   <div class="lab">Kartenliste</div><div class="list"><button class="row chev ${t.open?'open':''}" aria-expanded="${!!t.open}" data-a="tglCards"><span class="g"><strong>${esc(last(d).name)} (aktuell)</strong><span class="sub">${pl(last(d).cards.reduce((s,c)=>s+c.q,0),'Karte','Karten')}</span></span></button></div>${t.open?cardGrid(d,last(d)):''}
   <div class="lab">Versionen</div><div class="list">${[...d.versions].reverse().map(v=>`<button class="row chev" data-a="go" data-v="version" data-id="${v.id}" data-deck="${d.id}"><span class="g"><strong>${esc(v.name)}</strong><span class="sub">${fdate(v.date)}, ${pl(n(v),'Partie','Partien')}</span>${v.note?`<span class="sub">${esc(v.note)}</span>`:''}</span></button>`).join('')}</div>
@@ -591,7 +591,7 @@ document.addEventListener('change',e=>{if(['vnote','vname','fname'].includes(e.t
 if(navigator.standalone||matchMedia('(display-mode:standalone)').matches){const h=document.documentElement;h.classList.add('app');h.style.setProperty('--sh',Math.max(screen.width,screen.height)+'px')}
 addEventListener('scroll',()=>{heroFade();const t=topv();if(t?.v==='cmdr'&&t.more&&scrollY+innerHeight>document.documentElement.scrollHeight-900){t.max+=100;$('#cl').innerHTML=cmdList(t)}},{passive:true});
 document.addEventListener('error',e=>{if(e.target.matches?.('img[data-card]')){cvErr='Das Bild konnte nicht geladen werden. Beim ersten Mal brauchst du dafür Internet.';cvShow()}
-  if(e.target.matches?.('img[data-art]'))(e.target.closest('.hero')||e.target).remove()},true); // Bild nicht erreichbar: Ersatzdarstellung
+  if(e.target.matches?.('img[data-art]'))(e.target.closest('.chero')||e.target).remove()},true); // Bild nicht erreichbar: Ersatzdarstellung
 load();render();askBack();loadCards();addEventListener('online',loadCards);
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
