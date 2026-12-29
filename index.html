@@ -19,6 +19,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--t1);font:17px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 body{overscroll-behavior-y:none}
+/* iOS gibt der installierten App auf kurzen Seiten eine um die Statusleiste zu niedrige Fläche. Erst wenn der Inhalt höher ist, reicht sie bis zum Displayrand. */
+.app body{min-height:calc(100vh + 1px)}
+@media(orientation:portrait){.app body{min-height:calc(max(100vh,var(--sh,0px)) + 1px)}}
 button,input,textarea,select{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 button:active{opacity:.6}
@@ -111,7 +114,7 @@ th{color:var(--t2);font-weight:500;font-size:13px}td,th{text-align:right;padding
 <main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="dlg" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
-const APP='1.0', KEY='cmdlog.v1', $=s=>document.querySelector(s);
+const APP='1.1', KEY='cmdlog.v1', $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -452,6 +455,7 @@ const I={ptxt:(v)=>topv().txt=v,pname:v=>topv().name=v,tname:v=>topv().name=v,tw
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset)});
 document.addEventListener('input',e=>{const k=e.target.dataset?.i;if(k&&I[k])I[k](e.target.value,e.target.dataset)});
 document.addEventListener('change',e=>{if(['dname','vname','fname'].includes(e.target.dataset?.i))S.dirty++,save()});
+if(navigator.standalone||matchMedia('(display-mode:standalone)').matches){const h=document.documentElement;h.classList.add('app');h.style.setProperty('--sh',Math.max(screen.width,screen.height)+'px')}
 load();render();
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
