@@ -117,20 +117,38 @@ th{color:var(--t2);font-weight:500;font-size:13px}td,th{text-align:right;padding
 .hero{position:absolute;top:0;left:0;right:0;height:calc(var(--st) + min(66vw,370px));z-index:-1;opacity:var(--ho,1);-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
 .hero img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 25%}
 .hsp,.cred{display:none}
-.hero+.top{background:rgba(0,0,0,calc(1 - var(--ho,1)))}
-.hero+.top .txt{background:#000000a6;border-radius:22px;padding:0 15px}
+.hero+.top{background:none;min-height:calc(var(--st) + 58px);justify-content:flex-start}
+.hero+.top .txt{background:#1c1c1ee6;color:#fff;font-weight:600;border-radius:22px;padding:0 16px 0 12px;box-shadow:0 0 0 1px #ffffff2e,0 2px 10px #0008}
+.solid .hero+.top{background:#000;box-shadow:0 1px var(--sep)}
 .hero+.top+.hsp{display:block;height:calc(min(66vw,370px) - 130px)}
 .hero~h1{text-shadow:0 1px 12px #000;margin-bottom:6px}
 .hero~.cred{display:block;font-size:12px;color:var(--t2);margin:0 0 18px}
+.bk{display:inline-flex;align-items:center;gap:8px;flex:none}
+.bk:before{content:"";width:10px;height:10px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(45deg);margin-left:4px}
+.tt{flex:1;min-width:0;text-align:center;padding-right:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;visibility:hidden}
+.solid .tt{visibility:visible}
+.pen{display:inline-grid;place-items:center;width:44px;height:44px;margin:-8px 0 -8px 2px;vertical-align:middle;color:var(--blueText)}
+.pen svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.ren{display:flex;gap:8px;align-items:center;margin:18px 0 12px}.ren input{flex:1;min-width:0;font-size:20px;font-weight:600}
+.chev.open:after{transform:rotate(135deg)}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.cards .pick b{color:var(--t2);font-weight:500}
+.add,.rem{display:block;text-align:left;min-height:36px;width:100%}
+#cv{position:fixed;inset:0;z-index:25;background:#000000e6;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:calc(var(--st) + 12px) 20px calc(var(--sb) + 14px);touch-action:none}
+#cv.on{display:flex}
+#cv .f{width:min(100%,400px,calc((100vh - var(--st) - var(--sb) - 170px)*.717));aspect-ratio:488/680;border-radius:4.75%/3.5%;overflow:hidden;background:var(--c1);display:grid;place-items:center;text-align:center;padding:0;position:relative}
+#cv .f p{padding:20px;margin:0}
+#cv img{position:absolute;inset:0;width:100%;height:100%;display:block}
+#cv .btn{margin:0;width:min(100%,400px)}
 a.btn{color:inherit;text-decoration:none;display:grid;place-items:center}
 #cl .row{min-height:50px}
 </style>
 </head>
 <body>
-<main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="dlg" role="dialog" aria-modal="true"></div>
+<main id="v"></main><div id="nav"></div><div id="toast" role="status" aria-live="polite"></div><div id="cv" role="dialog" aria-modal="true" aria-label="Karte"></div><div id="dlg" role="dialog" aria-modal="true"></div>
 <script>
 'use strict';
-const APP='1.2', KEY='cmdlog.v1', $=s=>document.querySelector(s);
+const APP='1.3', KEY='cmdlog.v1', $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const clone=o=>JSON.parse(JSON.stringify(o));
@@ -159,7 +177,7 @@ function clean(d){ // prüft und normalisiert Daten aus Speicher oder Backup
   const o=blank();
   o.decks=d.decks.map(k=>({id:id(k.id),name:str(k.name)||'Deck',commander:str(k.commander),link:cleanLink(k.link),issues:strs(k.issues),
     counters:arr(k.counters).map(c=>({id:id(c.id),name:str(c.name,60),mode:c.mode==='peak'?'peak':'sum',off:!!c.off})),
-    versions:arr(k.versions).map((v,i)=>({id:id(v.id),name:str(v.name,60)||'Version '+(i+1),date:/^\d{4}-\d\d-\d\d$/.test(v.date)?v.date:today(),cards:arr(v.cards).map(c=>({n:str(c.n,150),q:num(c.q,1,99)}))}))})).filter(k=>k.versions.length);
+    versions:arr(k.versions).map((v,i)=>({id:id(v.id),name:str(v.name,60)||'Version '+(i+1),date:/^\d{4}-\d\d-\d\d$/.test(v.date)?v.date:today(),note:str(v.note,500),cards:arr(v.cards).map(c=>({n:str(c.n,150),q:num(c.q,1,99)}))}))})).filter(k=>k.versions.length);
   const has=new Map(o.decks.map(k=>[k.id,k]));
   const game=g=>{const k=has.get(g.deck);const cs={};for(const[c,x]of Object.entries(g.counters||{}))if(/^[\w-]{1,40}$/.test(c))cs[c]=num(x,0,9999);
     return{id:id(g.id),date:/^\d{4}-\d\d-\d\d$/.test(g.date)?g.date:today(),at:num(g.at,0,9e15),deck:k.id,ver:k.versions.some(v=>v.id===g.ver)?g.ver:k.versions.at(-1).id,
@@ -268,7 +286,10 @@ function render(){
   if(k!==lastKey){scrollTo(0,t||form?(scroll[k]&&t?.keep?scroll[k]:0):scroll[k]||0);lastKey=k}
   heroFade();
 }
-const heroFade=()=>document.documentElement.style.setProperty('--ho',Math.min(1,Math.max(0,1-scrollY/220)).toFixed(3));
+// Das Bild ist ausgeblendet, sobald der Titel die Kopfzeile erreicht. Erst dann wird die Kopfzeile deckend.
+function heroFade(){const h=$('.hero'),e=document.documentElement;let o=1;
+  if(h){const t=h.nextElementSibling,x=$('.hero~h1,.hero~.ren');o=Math.min(1,Math.max(0,1-scrollY/Math.max(60,x.offsetTop-t.offsetHeight)))}
+  e.style.setProperty('--ho',o.toFixed(3));e.classList.toggle('solid',!!h&&o===0)}
 const push=o=>{ui.stack.push(o);render()};
 const pop=()=>{const s=scroll;ui.stack.pop();const k=vkey();const y=s[k]||0;render();scrollTo(0,y)};
 let tt;function toast(m){$('#toast').innerHTML=`<span>${esc(m)}</span>`;clearTimeout(tt);tt=setTimeout(()=>$('#toast').innerHTML='',2600)}
@@ -276,7 +297,7 @@ let dl=[];function dialog(h,p,btn){dl=btn;const e=$('#dlg');e.innerHTML=`<div><h
 const IC={play:'<path d="M6 4.5v15l13-7.5z"/>',games:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',stats:'<path d="M5 20v-8M12 20V4M19 20v-5"/>',decks:'<rect x="8" y="3" width="12" height="16" rx="2"/><path d="M5 7v12a2 2 0 0 0 2 2h9"/>',more:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'};
 const tabs=()=>`<nav class="tabs"><div>${[['play','Spielen'],['games','Partien'],['stats','Statistik'],['decks','Decks'],['more','Mehr']].map(([k,n])=>`<button class="${ui.tab===k?'on':''}" ${ui.tab===k?'aria-current="page"':''} data-a="tab" data-k="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>${n}</button>`).join('')}</div></nav>`;
 const chip=(on,a,l,x='')=>`<button class="chip ${on?'on':''}" aria-pressed="${!!on}" data-a="${a}" ${x}>${esc(l)}</button>`;
-const head=(l,r='')=>`<div class="top"><button class="txt" data-a="back">${esc(l)}</button>${r}</div>`;
+const head=(l,r='')=>`<div class="top"><button class="txt ${l==='Zurück'?'bk':''}" data-a="back">${esc(l)}</button>${r}</div>`;
 const step=(l,s,v,a,x,sm)=>`<div class="big ${sm?'sm':''}"><div class="g">${esc(l)}${s?`<small>${esc(s)}</small>`:''}</div><button class="pm" aria-label="${esc(l)} weniger" data-a="${a}" data-d="-1" ${x}>−</button><b>${v}</b><button class="pm p" aria-label="${esc(l)} mehr" data-a="${a}" data-d="1" ${x}>+</button></div>`;
 const standalone=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -318,21 +339,22 @@ paste(t){const d=t.id&&deck(t.id);
 preview(t){const d=t.id&&deck(t.id),p=t.p;
   const warn=(p.n!==100?`<div class="note">Die Liste hat <strong>${pl(p.n,'Karte','Karten')}</strong>, ein Commander-Deck hat 100. Du kannst sie trotzdem übernehmen.</div>`:'')+(p.skipped?`<p class="sub">${pl(p.skipped,'Eintrag','Einträge')} aus Sideboard, Maybeboard oder Tokens weggelassen.</p>`:'');
   if(d){const x=diff(last(d).cards,p.cards);const same=!x.add.length&&!x.rem.length;
-    return `${head('Zurück')}<h1>${esc(d.name)}</h1>${warn}${same?`<div class="card">Die Liste ist dieselbe wie in ${esc(last(d).name)}.</div>`:`${diffHtml(x)}<div class="lab">Name der Version</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="60"><div style="height:16px"></div><button class="btn pri" data-a="saveVer">Version speichern</button>`}`}
+    return `${head('Zurück')}<h1>${esc(d.name)}</h1>${warn}${same?`<div class="card">Die Liste ist dieselbe wie in ${esc(last(d).name)}.</div>`:`${diffHtml(x)}<div class="lab">Name der Version</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="60"><div class="lab">Notiz (freiwillig)</div><textarea data-i="pnote" maxlength="500" style="min-height:76px" placeholder="z. B. mehr Ramp, weniger teure Karten">${esc(t.note||'')}</textarea><div style="height:16px"></div><button class="btn pri" data-a="saveVer">Version speichern</button>`}`}
   return `${head('Zurück')}<h1>Deck prüfen</h1>${warn}<div class="lab">Commander</div><button class="btn" data-a="pickCmd">${esc(p.cmd||'Commander auswählen')}</button><div class="lab">Name des Decks</div><input type="text" data-i="pname" value="${esc(t.name)}" maxlength="80" placeholder="${esc(p.cmd||'Name')}"><p class="sub" style="margin:16px 4px">${p.n} Karten erkannt. Was du beim Spielen mitzählst, legst du danach im Deck fest.</p><button class="btn pri" data-a="saveDeck">Deck speichern</button>`},
 deck(t){const d=deck(t.id);const n=x=>S.games.filter(y=>y.ver===x.id).length;
   const a=art(d.commander);
-  return `${a?`<div class="hero"><img src="${a.src}" alt="${esc(d.commander)}" data-art></div>`:''}${head('Zurück')}<div class="hsp"></div><h1>${esc(d.name)}</h1>${a?`<p class="cred">Bild: ${esc(a.by)}, © Wizards of the Coast</p>`:''}
-  ${d.link?`<a class="btn pri" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer">${/(^|\.)moxfield\.com$/i.test(new URL(d.link).hostname)?'Auf Moxfield öffnen':'Deckseite öffnen'}</a>`:''}<button class="btn ${d.link?'':'pri'}" data-a="go" data-v="paste" data-id="${d.id}">Geänderte Liste einfügen</button><button class="btn" data-a="go" data-v="link" data-id="${d.id}">${d.link?'Link ändern':'Moxfield-Link hinzufügen'}</button>
-  <div class="lab">Versionen</div><div class="list">${[...d.versions].reverse().map(v=>`<button class="row chev" data-a="go" data-v="version" data-id="${v.id}" data-deck="${d.id}"><span class="g"><strong>${esc(v.name)}</strong><span class="sub">${fdate(v.date)}, ${pl(n(v),'Partie','Partien')}</span></span></button>`).join('')}</div>
+  return `${a?`<div class="hero"><img src="${a.src}" alt="${esc(d.commander)}" data-art></div>`:''}${head('Zurück',a?`<span class="tt" aria-hidden="true">${esc(d.name)}</span>`:'')}<div class="hsp"></div>${t.ren!=null?`<div class="ren"><input type="text" id="ren" data-i="ren" value="${esc(t.ren)}" maxlength="80" placeholder="${esc(d.commander)}" enterkeyhint="done" aria-label="Name des Decks"><button class="txt" data-a="renOk"><strong>Fertig</strong></button></div>`:`<h1>${esc(d.name)}<button class="pen" aria-label="Deck umbenennen" data-a="ren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 0 1 3 0l.500.500a2.100 2.100 0 0 1 0 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/></svg></button></h1>`}${a?`<p class="cred">Bild: ${esc(a.by)}, © Wizards of the Coast</p>`:''}
+  ${d.link?`<a class="btn pri" href="${esc(d.link)}" target="_blank" rel="noopener noreferrer" data-a="openLink" data-id="${d.id}">${/(^|\.)moxfield\.com$/i.test(new URL(d.link).hostname)?'Auf Moxfield öffnen':'Deckseite öffnen'}</a>`:''}<button class="btn ${d.link?'':'pri'}" data-a="go" data-v="paste" data-id="${d.id}">Geänderte Liste einfügen</button><button class="btn" data-a="go" data-v="link" data-id="${d.id}">${d.link?'Link ändern':'Moxfield-Link hinzufügen'}</button>
+  <div class="lab">Kartenliste</div><div class="list"><button class="row chev ${t.open?'open':''}" aria-expanded="${!!t.open}" data-a="tglCards"><span class="g"><strong>${esc(last(d).name)} (aktuell)</strong><span class="sub">${pl(last(d).cards.reduce((s,c)=>s+c.q,0),'Karte','Karten')}</span></span></button></div>${t.open?cardGrid(d,last(d)):''}
+  <div class="lab">Versionen</div><div class="list">${[...d.versions].reverse().map(v=>`<button class="row chev" data-a="go" data-v="version" data-id="${v.id}" data-deck="${d.id}"><span class="g"><strong>${esc(v.name)}</strong><span class="sub">${fdate(v.date)}, ${pl(n(v),'Partie','Partien')}</span>${v.note?`<span class="sub">${esc(v.note)}</span>`:''}</span></button>`).join('')}</div>
   <div class="lab">Motor: Das zählst du mit</div><div class="list">${ctr(d).map(c=>`<button class="row chev" data-a="go" data-v="counter" data-deck="${d.id}" data-id="${c.id}"><span class="g"><strong>${esc(c.name)}</strong><span class="sub">${c.mode==='sum'?'Wird hochgezählt':'Höchster Wert der Partie'}</span></span></button>`).join('')}<button class="row" data-a="go" data-v="counter" data-deck="${d.id}"><span class="g" style="color:var(--blueText)">+ Zähler hinzufügen</span></button></div>
   <div class="lab">Eigene Fehler für dieses Deck</div><div class="chips">${d.issues.map((x,i)=>`<button class="chip" aria-label="${esc(x)} entfernen" data-a="delIssue" data-id="${d.id}" data-i="${i}">${esc(x)} ✕</button>`).join('')}</div><div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="iss" maxlength="60" placeholder="Neuer Fehler"><button class="txt" data-a="addIssue" data-id="${d.id}">Hinzufügen</button></div>
-  <div class="lab">Name des Decks</div><input type="text" data-i="dname" data-id="${d.id}" value="${esc(d.name)}" maxlength="80"><div style="height:26px"></div><button class="btn dng" data-a="delDeck" data-id="${d.id}">Deck löschen</button>`},
+  <div style="height:26px"></div><button class="btn dng" data-a="delDeck" data-id="${d.id}">Deck löschen</button>`},
 link(t){const d=deck(t.id);t.name??=d.link;
   return `${head('Abbrechen')}<h1>Link zum Deck</h1><p class="sub">Öffne dein Deck in Moxfield, kopiere die Adresse und füge sie hier ein.</p><input type="text" inputmode="url" data-i="tname" value="${esc(t.name)}" maxlength="600" placeholder="https://moxfield.com/decks/…" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Link zum Deck"><div style="height:16px"></div><button class="btn pri" data-a="saveLink">Speichern</button>${d.link?`<button class="btn dng" data-a="delLink">Link entfernen</button>`:''}`},
 cmdr(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1">Commander</strong><button class="txt" data-a="back">Abbrechen</button><input type="search" data-i="cq" value="${esc(t.q||'')}" placeholder="Commander suchen" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Commander suchen"></div><div id="cl" style="margin-top:12px">${cmdList(t)}</div>`},
 version(t){const d=deck(t.deck),i=d.versions.findIndex(v=>v.id===t.id),v=d.versions[i];const used=S.games.some(x=>x.ver===v.id)||S.live?.g.ver===v.id;
-  return `${head('Zurück')}<h1>${esc(v.name)}</h1><div class="lab">Name der Version</div><input type="text" data-i="vname" data-deck="${d.id}" data-id="${v.id}" value="${esc(v.name)}" maxlength="60">${i?`<h2>Geändert gegenüber ${esc(d.versions[i-1].name)}</h2>${diffHtml(diff(d.versions[i-1].cards,v.cards))}`:''}<h2>Karten (${v.cards.reduce((s,c)=>s+c.q,0)})</h2><div class="card" style="columns:2;font-size:15px">${v.cards.map(c=>`<div style="break-inside:avoid;margin-bottom:6px">${c.q>1?c.q+' ':''}${esc(c.n)}</div>`).join('')}</div>${!used&&d.versions.length>1?`<button class="btn dng" data-a="delVer" data-deck="${d.id}" data-id="${v.id}">Version löschen</button>`:''}`},
+  return `${head('Zurück')}<h1>${esc(v.name)}</h1><div class="lab">Name der Version</div><input type="text" data-i="vname" data-deck="${d.id}" data-id="${v.id}" value="${esc(v.name)}" maxlength="60"><div class="lab">Notiz</div><textarea data-i="vnote" data-deck="${d.id}" data-id="${v.id}" maxlength="500" style="min-height:76px" placeholder="z. B. mehr Ramp, weniger teure Karten">${esc(v.note)}</textarea>${i?`<h2>Geändert gegenüber ${esc(d.versions[i-1].name)}</h2>${diffHtml(diff(d.versions[i-1].cards,v.cards))}`:''}<h2>Karten (${v.cards.reduce((s,c)=>s+c.q,0)})</h2>${cardGrid(d,v)}${!used&&d.versions.length>1?`<button class="btn dng" data-a="delVer" data-deck="${d.id}" data-id="${v.id}">Version löschen</button>`:''}`},
 counter(t){const d=deck(t.deck),c=t.id&&d.counters.find(x=>x.id===t.id);t.name??=c?.name||'';t.mode??=c?.mode||'sum';
   return `${head('Abbrechen')}<h1>${c?'Zähler ändern':'Neuer Zähler'}</h1><div class="lab">Was zählst du?</div><input type="text" data-i="tname" value="${esc(t.name)}" maxlength="60" placeholder="z. B. Blinks"><div class="lab">Wie?</div><div class="two">${['sum','peak'].map(m=>`<button class="pick ${t.mode===m?'on':''}" aria-pressed="${t.mode===m}" data-a="cmode" data-m="${m}">${m==='sum'?'Hochzählen, z. B. jeder Blink':'Höchster Wert, z. B. meiste Tokens'}</button>`).join('')}</div><div style="height:22px"></div><button class="btn pri" data-a="saveCtr">Speichern</button>${c?`<button class="btn dng" data-a="delCtr">Zähler entfernen</button>`:''}`},
 addCmd(t){t.fid??=S.friends.find(f=>f.name)?.id||'new';
@@ -343,7 +365,40 @@ pick(t){return `<div class="top" style="flex-wrap:wrap"><strong style="flex:1">$
 edit(){return formView()},
 pasteBackup(t){return `${head('Abbrechen')}<h1>Backup-Text einfügen</h1><textarea data-i="ptxt" style="min-height:220px" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><div style="height:14px"></div><button class="btn pri" data-a="loadText">Laden</button>`}
 };
-const diffHtml=x=>`<div class="card"><p class="sub">Neu dabei (${x.add.length})</p>${x.add.map(c=>`<div class="add">+ ${esc(c)}</div>`).join('')||'–'}<p class="sub" style="margin-top:14px">Raus (${x.rem.length})</p>${x.rem.map(c=>`<div class="rem">− ${esc(c)}</div>`).join('')||'–'}</div>`;
+const isCmd=(d,n)=>[d.commander,...d.commander.split(' + ')].some(x=>fold(x)===fold(n));
+const cardGrid=(d,v)=>`<p class="sub" style="margin:0 4px 10px">Tippe auf eine Karte, um sie zu sehen.</p><div class="cards">${[...v.cards].sort((a,b)=>isCmd(d,b.n)-isCmd(d,a.n)||BASIC.test(a.n)-BASIC.test(b.n)||a.n.localeCompare(b.n)).map(c=>`<button class="pick" data-a="showCard" data-n="${esc(c.n)}">${c.q>1?`<b>${c.q}×</b> `:''}${esc(c.n)}</button>`).join('')}</div><button class="btn" data-a="copyList" data-deck="${d.id}" data-id="${v.id}">Liste kopieren</button>`;
+// gleicher Aufbau wie ein Moxfield-Export: Commander am Ende nach einer Leerzeile
+const listText=(d,v)=>{const l=x=>x.map(c=>c.q+' '+c.n).join('\n');return[l(v.cards.filter(c=>!isCmd(d,c.n))),l(v.cards.filter(c=>isCmd(d,c.n)))].filter(Boolean).join('\n\n')};
+
+/* ---------- Kartenbild ---------- */
+const CIKEY='cmdlog.cardimg';let CI={},cvN='',cvBack=false,cvErr='',lastReq=0;
+try{const x=JSON.parse(localStorage.getItem(CIKEY));if(x&&typeof x==='object')CI=x}catch(e){}
+const cvImg=(id,side)=>`https://cards.scryfall.io/normal/${side}/${id[0]}/${id[1]}/${id}.jpg`;
+function cvShow(){const e=$('#cv');if(!cvN){e.classList.remove('on');e.innerHTML='';return}
+  const c=CI[fold(cvN)];
+  e.innerHTML=`<div class="f">${cvErr?`<p>${esc(cvErr)}</p>`:`<p class="sub">${esc(cvN)}<br>wird geladen …</p>${c?`<img src="${cvImg(c[0],cvBack?'back':'front')}" alt="${esc(cvN)}" data-card>`:''}`}</div>${c?.[1]&&!cvErr?`<button class="btn" data-a="flip">Umdrehen</button>`:''}<button class="btn" data-a="closeCard">Schließen</button>`;
+  e.classList.add('on')}
+async function showCard(n){cvN=n;cvBack=false;cvErr='';cvShow();const k=fold(n);if(CI[k])return;
+  let m='';
+  try{const w=lastReq+550-Date.now();lastReq=Math.max(Date.now(),lastReq+550);if(w>0)await wait(w);if(cvN!==n)return;
+    const res=await fetch(SCRY+'cards/named?exact='+encodeURIComponent(n.replace(/\s+\/+\s+/g,' // ')));
+    if(res.status===404)m='Zu dieser Karte gibt es kein Bild. Vielleicht ist der Name anders geschrieben.';
+    else if(!res.ok)m='Scryfall antwortet gerade nicht. Versuch es gleich noch einmal.';
+    else{const j=await res.json();if(!/^[0-9a-f-]{36}$/.test(j.id))throw 0;CI[k]=[j.id,!j.image_uris&&j.card_faces?.[1]?.image_uris?1:0];try{localStorage.setItem(CIKEY,JSON.stringify(CI))}catch(e){}}
+  }catch(e){m='Das Bild konnte nicht geladen werden. Beim ersten Mal brauchst du dafür Internet.'}
+  if(cvN===n){cvErr=m;cvShow()}}
+
+/* ---------- Nachfragen, wenn man von der Deckseite im Netz zurückkommt ---------- */
+// iOS meldet die Rückkehr nicht zuverlässig, deshalb zählt auch der nächste Tipp in der App.
+const ASK='cmdlog.ask';
+function askBack(){let a;try{a=JSON.parse(localStorage.getItem(ASK))}catch(e){}if(!a)return;
+  const age=Date.now()-a.at,d=deck(a.id);if(age<2500)return;
+  if(!d||age>6*36e5||age<0)return localStorage.removeItem(ASK);
+  if(ui.edit||document.visibilityState!=='visible'||$('#dlg').classList.contains('on')||cvN||topv()?.v==='paste'||topv()?.v==='preview')return;
+  localStorage.removeItem(ASK);
+  dialog('Hast du das Deck geändert?',`Dann kopiere die neue Liste über „More“ und „Export“ und füge sie hier ein. So zählen die nächsten Partien von ${d.name} zur richtigen Version.`,[['Neue Liste einfügen','pri',()=>{ui.tab='decks';ui.stack=[{v:'deck',id:d.id}];push({v:'paste',id:d.id})}],['Nein, nichts geändert','',null]])}
+
+const diffHtml=x=>`<div class="card"><p class="sub">Neu dabei (${x.add.length})</p>${x.add.map(c=>`<button class="add" data-a="showCard" data-n="${esc(c.replace(/^\d+ /,''))}">+ ${esc(c)}</button>`).join('')||'–'}<p class="sub" style="margin-top:14px">Raus (${x.rem.length})</p>${x.rem.map(c=>`<button class="rem" data-a="showCard" data-n="${esc(c.replace(/^\d+ /,''))}">− ${esc(c)}</button>`).join('')||'–'}</div>`;
 function pickList(t){if(t.f==='pcmd')return ui.stack.at(-2).p.cards.map(c=>c.n);const x=g(),d=deck(x.deck);return ver(d,x.ver).cards.map(c=>c.n)}
 function pickSel(t){if(t.f==='pcmd')return[ui.stack.at(-2).p.cmd];const x=g();return t.f==='best'?[x.best?.card]:x[t.f]}
 function pickGrid(t){const q=(t.q||'').toLowerCase(),fold=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),sel=pickSel(t);
@@ -435,7 +490,7 @@ async function backup(){const f=new File([dump()],`commander-logbuch-${today()}.
   const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);
   dialog('Wurde die Datei gespeichert?','Schau kurz in der App „Dateien“ nach.',[['Ja, gespeichert','pri',done],['Nein','',()=>dialog('Backup als Text','Nutze unter „Mehr“ den Knopf „Backup als Text kopieren“ und füge den Text in eine Notiz ein.',[['OK','',null]])]])}
 function merge(a,b){const o=clone(a);
-  for(const d of b.decks){const x=o.decks.find(y=>y.id===d.id);if(!x)o.decks.push(d);else{if(!x.link)x.link=d.link;for(const v of d.versions)if(!x.versions.some(y=>y.id===v.id))x.versions.push(v);x.versions.sort((p,q)=>p.date.localeCompare(q.date));for(const c of d.counters)if(!x.counters.some(y=>y.id===c.id))x.counters.push(c)}}
+  for(const d of b.decks){const x=o.decks.find(y=>y.id===d.id);if(!x)o.decks.push(d);else{if(!x.link)x.link=d.link;for(const v of d.versions){const y=x.versions.find(y=>y.id===v.id);if(!y)x.versions.push(v);else if(!y.note)y.note=v.note};x.versions.sort((p,q)=>p.date.localeCompare(q.date));for(const c of d.counters)if(!x.counters.some(y=>y.id===c.id))x.counters.push(c)}}
   for(const f of b.friends){const x=o.friends.find(y=>y.id===f.id||(!y.name&&!f.name));if(!x)o.friends.push(f);else for(const c of f.cmds)if(!x.cmds.some(y=>y.id===c.id))x.cmds.push(c)}
   for(const q of b.games)if(!o.games.some(y=>y.id===q.id))o.games.push(q);
   return o}
@@ -488,8 +543,8 @@ const A={
   delGame(){dialog('Partie löschen?','Sie verschwindet auch aus der Statistik.',[['Löschen','dng',()=>{S.games=S.games.filter(x=>x.id!==ui.edit.id);ui.edit=null;mark();pop()}],['Abbrechen','',null]])},
   gf(e){ui.gf=e.id;render()},sd(e){ui.stat={deck:e.id,ver:'all'};render()},sv(e){ui.stat.ver=e.id;render()},
   parse(){const t=topv(),p=parse(t.txt||'');if(p.cards.length<2)return toast('Keine Deckliste erkannt');push({v:'preview',id:t.id,p,name:t.id?`Version ${deck(t.id).versions.length+1}`:p.cmd})},
-  saveDeck(){const t=topv();if(!t.p.cmd)return toast('Wähl zuerst den Commander');const pr=preset(t.p.cmd);const d={id:uid(),name:t.name.trim()||t.p.cmd,commander:t.p.cmd,link:'',...pr,versions:[{id:uid(),name:'Version 1',date:today(),cards:t.p.cards}]};S.decks.push(d);mark();ui.stack=[];ui.tab='decks';push({v:'deck',id:d.id});toast('Deck gespeichert')},
-  saveVer(){const t=topv(),d=deck(t.id);d.versions.push({id:uid(),name:t.name.trim()||`Version ${d.versions.length+1}`,date:today(),cards:t.p.cards});mark();ui.stack.splice(-2);render();toast('Version gespeichert')},
+  saveDeck(){const t=topv();if(!t.p.cmd)return toast('Wähl zuerst den Commander');const pr=preset(t.p.cmd);const d={id:uid(),name:t.name.trim()||t.p.cmd,commander:t.p.cmd,link:'',...pr,versions:[{id:uid(),name:'Version 1',date:today(),note:'',cards:t.p.cards}]};S.decks.push(d);mark();ui.stack=[];ui.tab='decks';push({v:'deck',id:d.id});toast('Deck gespeichert')},
+  saveVer(){const t=topv(),d=deck(t.id);d.versions.push({id:uid(),name:t.name.trim()||`Version ${d.versions.length+1}`,date:today(),note:(t.note||'').trim(),cards:t.p.cards});mark();ui.stack.splice(-2);render();toast('Version gespeichert')},
   delDeck(e){if(S.live?.g.deck===e.id)return toast('Beende zuerst die laufende Partie');const n=S.games.filter(x=>x.deck===e.id).length;dialog('Deck löschen?',n?`Damit löschst du auch ${pl(n,'Partie','Partien')} dieses Decks.`:'Alle Versionen werden gelöscht.',[['Löschen','dng',()=>{S.decks=S.decks.filter(x=>x.id!==e.id);S.games=S.games.filter(x=>x.deck!==e.id);if(S.lastDeck===e.id)S.lastDeck=null;ui.setup=null;ui.gf='all';mark();pop()}],['Abbrechen','',null]])},
   delVer(e){dialog('Version löschen?','Mit dieser Version gibt es noch keine Partie.',[['Löschen','dng',()=>{const d=deck(e.deck);ui.stack.pop();d.versions=d.versions.filter(v=>v.id!==e.id);mark();render()}],['Abbrechen','',null]])},
   addIssue(e){const v=$('#iss').value.trim(),d=deck(e.id);if(!v)return;if(!d.issues.includes(v)&&!ISSUES.includes(v))d.issues.push(v);mark();render()},
@@ -507,6 +562,12 @@ const A={
     pop();toast('Eingetragen')},
   delCmd(e){const f=S.friends.find(x=>x.id===e.f),c=f.cmds.find(x=>x.id===e.id);const used=S.games.some(x=>x.opp.includes(c.id))||S.live?.g.opp.includes(c.id);dialog(`${c.name} entfernen?`,used?'Alte Partien bleiben erhalten.':'Du kannst ihn jederzeit neu eintragen.',[['Entfernen','dng',()=>{if(used)c.off=true;else f.cmds=f.cmds.filter(x=>x!==c);if(ui.setup)ui.setup.opp=ui.setup.opp.filter(i=>i!==c.id);if(!f.cmds.length){S.friends=S.friends.filter(x=>x!==f);ui.stack.pop()}mark();render()}],['Abbrechen','',null]])},
   backup,
+  ren(){const t=topv();t.ren=deck(t.id).name;render();const i=$('#ren');i.focus();i.setSelectionRange(i.value.length,i.value.length)},
+  renOk(){const t=topv(),d=deck(t.id),n=(t.ren||'').trim()||d.commander;t.ren=null;if(n!==d.name){d.name=n;mark()}render()},
+  tglCards(){const t=topv();t.open=!t.open;render()},
+  async copyList(e){const d=deck(e.deck);try{await navigator.clipboard.writeText(listText(d,ver(d,e.id)));toast('Liste kopiert')}catch(x){toast('Kopieren nicht möglich')}},
+  showCard(e){showCard(e.n)},flip(){cvBack=!cvBack;cvShow()},closeCard(){cvN='';cvShow()},
+  openLink(e){try{localStorage.setItem(ASK,JSON.stringify({id:e.id,at:Date.now()}))}catch(x){}},
   cmdr(e){ui.stack.at(-2).name=e.n;pop()},
   dbRetry(){loadCards()},
   saveLink(){const t=topv(),l=cleanLink(t.name);if((t.name||'').trim()&&!l)return toast('Das ist keine gültige Adresse');deck(t.id).link=l;mark();pop();if(l)toast('Link gespeichert')},
@@ -520,15 +581,18 @@ const I={ptxt:(v)=>topv().txt=v,pname:v=>topv().name=v,tname:v=>topv().name=v,tw
   q(v){topv().q=v;$('#pg').innerHTML=pickGrid(topv())},
   cq(v){const t=topv();t.q=v;t.max=100;$('#cl').innerHTML=cmdList(t);if(scrollY>0)scrollTo(0,0)},
   note(v){g().note=v;if(!ui.edit)save()},reason(v){g().best.reason=v;if(!ui.edit)save()},date(v){if(v){g().date=v;if(!ui.edit)save()}},
-  dname(v,e){if(v.trim()){deck(e.id).name=v.trim();save()}},vname(v,e){if(v.trim()){ver(deck(e.deck),e.id).name=v.trim();save()}},
+  ren(v){topv().ren=v},vnote(v,e){ver(deck(e.deck),e.id).note=v;save()},pnote(v){topv().note=v},vname(v,e){if(v.trim()){ver(deck(e.deck),e.id).name=v.trim();save()}},
   fname(v,e){if(v.trim()){S.friends.find(f=>f.id===e.id).name=v.trim();save()}}};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset);else if(e.target.id==='cv')A.closeCard();if(b?.dataset.a!=='openLink')askBack()});
+document.addEventListener('keydown',e=>{if(e.target.id==='ren'&&e.key==='Enter'&&!e.isComposing)A.renOk()});
+document.addEventListener('visibilitychange',()=>askBack());addEventListener('focus',()=>askBack());addEventListener('pageshow',()=>askBack());
 document.addEventListener('input',e=>{const k=e.target.dataset?.i;if(k&&I[k])I[k](e.target.value,e.target.dataset)});
-document.addEventListener('change',e=>{if(['dname','vname','fname'].includes(e.target.dataset?.i))S.dirty++,save()});
+document.addEventListener('change',e=>{if(['vnote','vname','fname'].includes(e.target.dataset?.i))S.dirty++,save()});
 if(navigator.standalone||matchMedia('(display-mode:standalone)').matches){const h=document.documentElement;h.classList.add('app');h.style.setProperty('--sh',Math.max(screen.width,screen.height)+'px')}
 addEventListener('scroll',()=>{heroFade();const t=topv();if(t?.v==='cmdr'&&t.more&&scrollY+innerHeight>document.documentElement.scrollHeight-900){t.max+=100;$('#cl').innerHTML=cmdList(t)}},{passive:true});
-document.addEventListener('error',e=>{if(e.target.matches?.('img[data-art]'))(e.target.closest('.hero')||e.target).remove()},true); // Bild nicht erreichbar: Ersatzdarstellung
-load();render();loadCards();addEventListener('online',loadCards);
+document.addEventListener('error',e=>{if(e.target.matches?.('img[data-card]')){cvErr='Das Bild konnte nicht geladen werden. Beim ersten Mal brauchst du dafür Internet.';cvShow()}
+  if(e.target.matches?.('img[data-art]'))(e.target.closest('.hero')||e.target).remove()},true); // Bild nicht erreichbar: Ersatzdarstellung
+load();render();askBack();loadCards();addEventListener('online',loadCards);
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script>
